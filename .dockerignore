@@ -1,0 +1,10 @@
+.git
+.vscode
+build/
+firmware/*/build/
+firmware/*/.cache/
+**/__pycache__
+**/*.pyc
+Documents/
+Cheatsheet_*
+firmware/*/results/

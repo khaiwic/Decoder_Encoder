@@ -1,0 +1,75 @@
+services:
+  encoder-build:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: zephyr-builder
+    image: decoder-encoder/zephyr-builder:latest
+    container_name: zephyr-encoder-build
+    volumes:
+      - .:/workspace
+      - zephyr-ccache:/root/.cache/ccache
+    working_dir: /workspace
+    command: >
+      west build -p auto
+      -b esp32s3_devkitc/esp32s3/procpu
+      -s /workspace/firmware/encoder
+      -d /workspace/build/encoder
+
+  decoder-build:
+    profiles: ["decoder"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: zephyr-builder
+    image: decoder-encoder/zephyr-builder:latest
+    container_name: zephyr-decoder-build
+    volumes:
+      - .:/workspace
+      - zephyr-ccache:/root/.cache/ccache
+    working_dir: /workspace
+    command: >
+      west build -p auto
+      -b esp32s3_devkitc/esp32s3/procpu
+      -s /workspace/firmware/decoder
+      -d /workspace/build/decoder
+
+  dev-shell:
+    profiles: ["dev"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: zephyr-builder
+    image: decoder-encoder/zephyr-builder:latest
+    container_name: zephyr-dev-shell
+    stdin_open: true
+    tty: true
+    volumes:
+      - .:/workspace
+      - zephyr-ccache:/root/.cache/ccache
+    working_dir: /workspace
+    command: bash
+
+  log-collector:
+    profiles: ["logs"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: log-collector
+    image: decoder-encoder/log-collector:latest
+    container_name: sht30-log-collector
+    stdin_open: true
+    tty: true
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    devices:
+      - "${SERIAL_PORT:-/dev/ttyACM0}:${SERIAL_PORT:-/dev/ttyACM0}"
+    command:
+      - "--port"
+      - "${SERIAL_PORT:-/dev/ttyACM0}"
+      - "--baud"
+      - "${SERIAL_BAUD:-115200}"
+
+volumes:
+  zephyr-ccache:
