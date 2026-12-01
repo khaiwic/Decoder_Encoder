@@ -40,11 +40,14 @@ RUN wget -q "https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v${Z
     && cd "/opt/zephyr-sdk-${ZEPHYR_SDK_VERSION}" \
     && ./setup.sh -t xtensa-espressif_esp32s3_zephyr-elf -h -c
 
-RUN west init -m https://github.com/zephyrproject-rtos/zephyr --mr "${ZEPHYR_REF}" /opt/zephyrproject \
+RUN git clone --depth=1 --branch "${ZEPHYR_REF}" https://github.com/zephyrproject-rtos/zephyr /opt/zephyrproject/zephyr \
+    && west init -l /opt/zephyrproject/zephyr \
     && cd /opt/zephyrproject \
-    && west update --narrow -o=--depth=1 hal_espressif xtensa picolibc mbedtls cmsis cmsis_6 \
+    && west update --narrow -o=--depth=1 hal_espressif hal_xtensa picolibc mbedtls cmsis cmsis_6
+
+RUN cd /opt/zephyrproject \
+    && pip install --no-cache-dir -r /opt/zephyrproject/zephyr/scripts/requirements-base.txt \
     && west blobs fetch hal_espressif \
-    && pip install --no-cache-dir -r /opt/zephyrproject/zephyr/scripts/requirements.txt \
     && west zephyr-export
 
 ENV ZEPHYR_BASE=/opt/zephyrproject/zephyr \

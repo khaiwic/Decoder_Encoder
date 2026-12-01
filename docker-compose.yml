@@ -42,11 +42,13 @@ services:
       target: zephyr-builder
     image: decoder-encoder/zephyr-builder:latest
     container_name: zephyr-dev-shell
+    privileged: true
     stdin_open: true
     tty: true
     volumes:
       - .:/workspace
       - zephyr-ccache:/root/.cache/ccache
+      - /dev:/dev
     working_dir: /workspace
     command: bash
 
