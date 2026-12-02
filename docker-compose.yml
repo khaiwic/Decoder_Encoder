@@ -1,15 +1,28 @@
+x-zephyr: &zephyr-base
+  build:
+    context: .
+    dockerfile: Dockerfile
+    target: zephyr-builder
+  image: decoder-encoder/zephyr-builder:latest
+  volumes:
+    - .:/workspace
+    - zephyr-ccache:/root/.cache/ccache
+  working_dir: /workspace
+
+x-arduino: &arduino-base
+  build:
+    context: .
+    dockerfile: Dockerfile
+    target: arduino-builder
+  image: decoder-encoder/arduino-builder:latest
+  volumes:
+    - .:/workspace
+  working_dir: /workspace/firmware/ESP-Channel
+
 services:
   encoder-build:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: zephyr-builder
-    image: decoder-encoder/zephyr-builder:latest
+    <<: *zephyr-base
     container_name: zephyr-encoder-build
-    volumes:
-      - .:/workspace
-      - zephyr-ccache:/root/.cache/ccache
-    working_dir: /workspace
     command: >
       west build -p auto
       -b esp32s3_devkitc/esp32s3/procpu
@@ -17,17 +30,9 @@ services:
       -d /workspace/build/encoder
 
   decoder-build:
+    <<: *zephyr-base
     profiles: ["decoder"]
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: zephyr-builder
-    image: decoder-encoder/zephyr-builder:latest
     container_name: zephyr-decoder-build
-    volumes:
-      - .:/workspace
-      - zephyr-ccache:/root/.cache/ccache
-    working_dir: /workspace
     command: >
       west build -p auto
       -b esp32s3_devkitc/esp32s3/procpu
@@ -35,31 +40,17 @@ services:
       -d /workspace/build/decoder
 
   decoder-embed:
+    <<: *zephyr-base
     profiles: ["decoder-embed"]
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: zephyr-builder
-    image: decoder-encoder/zephyr-builder:latest
     container_name: zephyr-decoder-embed
-    volumes:
-      - .:/workspace
-    working_dir: /workspace
     command: >
       python /workspace/firmware/decoder/sourcepy/embed_uart_log.py
       --input ${DECODER_INPUT:-/workspace/firmware/decoder/results/lo3/input/log2.txt}
 
   decoder-flash:
+    <<: *zephyr-base
     profiles: ["decoder-flash"]
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: zephyr-builder
-    image: decoder-encoder/zephyr-builder:latest
     container_name: zephyr-decoder-flash
-    volumes:
-      - .:/workspace
-    working_dir: /workspace
     devices:
       - "${SERIAL_PORT:-/dev/ttyACM0}:${SERIAL_PORT:-/dev/ttyACM0}"
     command: >
@@ -68,18 +59,11 @@ services:
       --esp-device ${SERIAL_PORT:-/dev/ttyACM0}
 
   decoder-monitor:
+    <<: *zephyr-base
     profiles: ["decoder-monitor"]
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: zephyr-builder
-    image: decoder-encoder/zephyr-builder:latest
     container_name: zephyr-decoder-monitor
     stdin_open: true
     tty: true
-    volumes:
-      - .:/workspace
-    working_dir: /workspace
     devices:
       - "${SERIAL_PORT:-/dev/ttyACM0}:${SERIAL_PORT:-/dev/ttyACM0}"
     command: >
@@ -89,12 +73,8 @@ services:
       -b ${SERIAL_BAUD:-115200}
 
   dev-shell:
+    <<: *zephyr-base
     profiles: ["dev"]
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: zephyr-builder
-    image: decoder-encoder/zephyr-builder:latest
     container_name: zephyr-dev-shell
     privileged: true
     stdin_open: true
@@ -103,7 +83,6 @@ services:
       - .:/workspace
       - zephyr-ccache:/root/.cache/ccache
       - /dev:/dev
-    working_dir: /workspace
     command: bash
 
   log-collector:
@@ -128,77 +107,46 @@ services:
       - "${SERIAL_BAUD:-115200}"
 
   channel-build:
+    <<: *arduino-base
     profiles: ["channel"]
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: arduino-builder
-    image: decoder-encoder/arduino-builder:latest
     container_name: esp-channel-build
-    volumes:
-      - .:/workspace
-    working_dir: /workspace/firmware/ESP-Channel
     command: pio run
 
   channel-test:
+    <<: *arduino-base
     profiles: ["channel"]
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: arduino-builder
-    image: decoder-encoder/arduino-builder:latest
     container_name: esp-channel-test
-    volumes:
-      - .:/workspace
-    working_dir: /workspace/firmware/ESP-Channel
     command: >
       sh -c "g++ -std=c++11 -Wall -Wextra -pedantic -Iinclude test/channel_core_test.cpp src/channel_protocol.cpp -o /tmp/channel_core_test && /tmp/channel_core_test"
 
   channel-upload:
+    <<: *arduino-base
     profiles: ["channel-flash"]
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: arduino-builder
-    image: decoder-encoder/arduino-builder:latest
     container_name: esp-channel-upload
-    volumes:
-      - .:/workspace
-    working_dir: /workspace/firmware/ESP-Channel
     devices:
       - "${SERIAL_PORT:-/dev/ttyACM0}:${SERIAL_PORT:-/dev/ttyACM0}"
     command: pio run --target upload --upload-port ${SERIAL_PORT:-/dev/ttyACM0}
 
   channel-monitor:
+    <<: *arduino-base
     profiles: ["channel-monitor"]
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: arduino-builder
-    image: decoder-encoder/arduino-builder:latest
     container_name: esp-channel-monitor
     stdin_open: true
     tty: true
-    volumes:
-      - .:/workspace
-    working_dir: /workspace/firmware/ESP-Channel
     devices:
       - "${SERIAL_PORT:-/dev/ttyACM0}:${SERIAL_PORT:-/dev/ttyACM0}"
     command: pio device monitor --port ${SERIAL_PORT:-/dev/ttyACM0} --baud ${SERIAL_BAUD:-115200}
 
   channel-shell:
+    <<: *arduino-base
     profiles: ["channel-dev"]
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: arduino-builder
-    image: decoder-encoder/arduino-builder:latest
     container_name: esp-channel-shell
+    privileged: true
     stdin_open: true
     tty: true
     volumes:
       - .:/workspace
-    working_dir: /workspace/firmware/ESP-Channel
+      - /dev:/dev
     command: bash
 
 volumes:

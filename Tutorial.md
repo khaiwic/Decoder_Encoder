@@ -74,6 +74,7 @@ python -m serial.tools.list_ports
 
 ```bash
 ls -l /dev/ttyACM* /dev/ttyUSB*
+dmesg | grep -E "ttyACM|ttyUSB" | tail -n 10
 ```
 
 - **Gắn USB vào WSL2 khi chạy flash/monitor bằng Docker Desktop trên Windows:**
@@ -83,6 +84,26 @@ ls -l /dev/ttyACM* /dev/ttyUSB*
 usbipd list
 usbipd attach --wsl --busid <BUSID>
 ```
+
+### 4. Mẹo thao tác nhanh với Docker Container (`dev-shell` / `channel-shell`)
+
+| Vị trí terminal | Dấu nhắc điển hình | Lệnh chạy được |
+| :--- | :--- | :--- |
+| **Máy Host** | `user@host:~/Decoder_and_Encoder$` | `docker`, `docker compose`, `lsusb`, `dmesg` |
+| **Trong Container** | `root@<id>:/workspace#` | `west build`, `west flash`, `pio run`, `ls /dev/ttyACM*` |
+
+- Khởi chạy container Zephyr nền và mở bash tương tác (đã gắn sẵn `/dev:/dev`, `privileged: true`):
+
+```bash
+docker compose --profile dev up -d dev-shell
+docker exec -it zephyr-dev-shell bash
+```
+
+- **Xử lý nhanh sự cố hay gặp:**
+  - Nếu `build/encoder` hoặc `build/decoder` từng được tạo trên Windows rồi mang sang Docker Linux build lại, hãy xóa thư mục build cũ một lần (`rm -rf /workspace/build/encoder`) trước khi `west build`.
+  - Luôn nhấn `Ctrl + C` tắt Serial Monitor / `collect_logs.py` **trước** khi rút cáp USB để tránh Linux nhảy sang `/dev/ttyACM1`.
+  - Nếu gặp `Permission denied` với `/dev/ttyACM0` trên Linux host: `sudo chmod 666 /dev/ttyACM0` (hoặc `sudo usermod -aG dialout $USER`).
+  - Nếu `esptool` kẹt ở `Connecting....`, giữ nút **BOOT**, bấm nhả **RST/EN**, rồi thả **BOOT** trước khi flash lại.
 
 ---
 
