@@ -1,0 +1,30 @@
+CompileFlags:
+  CompilationDatabase: None
+  Compiler: C:/zephyr-sdk-1.0.1/gnu/xtensa-espressif_esp32s3_zephyr-elf/bin/xtensa-espressif_esp32s3_zephyr-elf-g++.exe
+  Remove:
+    - -x
+    - c
+    - -std=c*
+    - -mlongcalls
+    - -fstrict-volatile-bitfields
+    - -specs=*
+    - --param=*
+    - -fmacro-prefix-map=*
+  Add:
+    - -xc++
+    - -std=c++17
+    - -D__XTENSA__=1
+    - -D__xtensa__=1
+    - -D__XTENSA_EL__=1
+    - -D__XTENSA_WINDOWED_ABI__=1
+    - --sysroot=C:/zephyr-sdk-1.0.1/gnu/xtensa-espressif_esp32s3_zephyr-elf/xtensa-espressif_esp32s3_zephyr-elf
+    - -isystem
+    - C:/zephyr-sdk-1.0.1/gnu/xtensa-espressif_esp32s3_zephyr-elf/xtensa-espressif_esp32s3_zephyr-elf/include/c++/14.3.0
+    - -isystem
+    - C:/zephyr-sdk-1.0.1/gnu/xtensa-espressif_esp32s3_zephyr-elf/xtensa-espressif_esp32s3_zephyr-elf/include/c++/14.3.0/xtensa-espressif_esp32s3_zephyr-elf
+    - -isystem
+    - C:/zephyr-sdk-1.0.1/gnu/xtensa-espressif_esp32s3_zephyr-elf/xtensa-espressif_esp32s3_zephyr-elf/include
+    - -IC:/Users/ADMIN/Documents/Decoder_and_Encoder/firmware/ESP-Channel/include
+
+Diagnostics:
+  UnusedIncludes: None

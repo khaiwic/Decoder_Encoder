@@ -1,0 +1,6 @@
+run,input,frames,temp_samples,humd_samples,status,notes
+lo1,channel_result.txt,1,128,,RECOVERED_WITH_CODEBOOK,"Earlier run; TEMP singleton codebook recovery is reported in decoder.log"
+lo2,log1.txt,2,128,126,PARTIAL,"TEMP decoded 128/128; HUMD decoded 126/128"
+lo3,log2.txt,2,128,128,OK,"TEMP and HUMD decoded 128/128; paired batch summary is in decoder.log"
+lo4,log3.txt,2,128,128,HUMD_PADDING_ERROR,"HUMD reached 128 symbols but failed final padding validation"
+lo5,log4.txt,0,0,0,EMPTY,"Input file is empty; no frame was decoded"

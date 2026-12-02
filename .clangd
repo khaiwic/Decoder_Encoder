@@ -1,3 +1,6 @@
+If:
+  PathMatch: firmware/encoder/.*
+
 CompileFlags:
   CompilationDatabase: build/encoder
   Compiler: C:/zephyr-sdk-1.0.1/gnu/xtensa-espressif_esp32s3_zephyr-elf/bin/xtensa-espressif_esp32s3_zephyr-elf-gcc.exe

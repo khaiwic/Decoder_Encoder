@@ -1,0 +1,199 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{fontspec}
+\setmainfont{Arial}
+\setmonofont{Consolas}
+\usepackage[margin=20mm,headheight=15pt,footskip=12mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,tabularx,array}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+
+\definecolor{navy}{HTML}{17324D}
+\definecolor{teal}{HTML}{087E83}
+\definecolor{pale}{HTML}{EAF3F5}
+\definecolor{amber}{HTML}{FFF2D3}
+\hypersetup{colorlinks=true,linkcolor=teal,urlcolor=teal}
+\titleformat{\section}{\Large\bfseries\color{navy}}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\large\bfseries\color{teal}}{\thesubsection}{0.7em}{}
+\setlist{itemsep=2pt,topsep=4pt,leftmargin=1.5em}
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0pt}
+\renewcommand{\arraystretch}{1.18}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{teal}Lý thuyết thông tin}
+\fancyhead[R]{\small\color{navy}Hamming và Huffman}
+\fancyfoot[C]{\small Trang \thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+
+\begin{document}
+
+{\centering
+{\Huge\bfseries\color{navy}Tóm tắt kiến thức module\par}
+\vspace{3mm}
+{\Large\color{teal}Mã khối tuyến tính Hamming (7,4) và mã nguồn Huffman\par}
+\vspace{2mm}
+{\normalsize Bộ giải mã UART cho dữ liệu SHT30 ghi trong log truyền\par}
+}
+
+\vspace{4mm}
+\colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep}{
+Module dùng Huffman để mã hóa nguồn và Hamming để bảo vệ bit khi truyền. Ở phía thu, thứ tự giải mã là Hamming trước, Huffman sau. Hai frame trong phần ứng dụng được lấy từ log UART do nhóm cung cấp; codebook được dựng canonical từ các cặp symbol và độ dài mã ghi trong frame.
+}}
+
+\section{Luồng dữ liệu và ký hiệu}
+
+\[
+\text{Byte cảm biến}
+\xrightarrow{\text{Huffman}}
+\text{bit nén}
+\xrightarrow{\text{Hamming }(7,4)}
+\text{UART}
+\xrightarrow{\text{Hamming}^{-1}}
+\text{bit Huffman}
+\xrightarrow{\text{Huffman}^{-1}}
+\text{byte cảm biến}
+\]
+
+Trong lý thuyết mã khối, $a=[a_0,a_1,\ldots,a_{k-1}]$ là vector $k$ bit trước mã hóa; $c$ là một từ mã; $C$ là tập mọi từ mã hợp lệ. Trong chương trình, \texttt{a[]} là payload Hamming nhận sau header và codebook. Hamming khôi phục bitstream Huffman, rồi Huffman tạo \texttt{b[]}, tức byte cảm biến gốc. Cùng ký hiệu $a$ nhưng hai ngữ cảnh này không phải cùng một đại lượng.
+
+\section{Mã khối tuyến tính trên \texorpdfstring{$GF(2)$}{GF(2)}}
+
+Các phép cộng và nhân thực hiện modulo 2. Cộng modulo 2 tương đương XOR; nhân tương đương AND. Với vector hàng $a\in GF(2)^k$ và ma trận sinh $G\in GF(2)^{k\times n}$:
+
+\[
+c=aG\pmod 2, \qquad C=\{aG:a\in GF(2)^k\}.
+\]
+
+Ở dạng hệ thống $G=[I_k\mid P]$, có thể chọn ma trận kiểm tra chẵn lẻ $H=[P^T\mid I_{n-k}]$. Khi đó $GH^T=0$ và một vector $c$ là từ mã hợp lệ khi $Hc^T=0$.
+
+\subsection{Ma trận của Hamming (7,4)}
+
+Quy ước thứ tự bit của nhóm là $c=[d_1\ d_2\ d_3\ d_4\ p_1\ p_2\ p_3]$, với:
+
+\[
+\begin{aligned}
+p_1 &= d_1\oplus d_2\oplus d_3,\\
+p_2 &= d_2\oplus d_3\oplus d_4,\\
+p_3 &= d_1\oplus d_2\oplus d_4.
+\end{aligned}
+\]
+
+\[
+G=\left[\begin{array}{cccc|ccc}
+1&0&0&0&1&0&1\\
+0&1&0&0&1&1&1\\
+0&0&1&0&1&1&0\\
+0&0&0&1&0&1&1
+\end{array}\right],\qquad
+H=\left[\begin{array}{cccc|ccc}
+1&1&1&0&1&0&0\\
+0&1&1&1&0&1&0\\
+1&1&0&1&0&0&1
+\end{array}\right].
+\]
+
+Ví dụ $a=1011$ cho $c=1011000$ và $Hc^T=000$. Mã có $k=4$, $n=7$, tốc độ $R=k/n=4/7$.
+
+\subsection{Toàn bộ từ mã}
+
+\begin{center}
+\begin{tabular}{cc|cc}
+\toprule
+Thông điệp $a$ & Từ mã $c$ & Thông điệp $a$ & Từ mã $c$\\
+\midrule
+0000&0000000&1000&1000101\\
+0001&0001011&1001&1001110\\
+0010&0010110&1010&1010011\\
+0011&0011101&1011&1011000\\
+0100&0100111&1100&1100010\\
+0101&0101100&1101&1101001\\
+0110&0110001&1110&1110100\\
+0111&0111010&1111&1111111\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Khoảng cách, syndrome và BER}
+
+Khoảng cách Hamming $d_H(x,y)$ là số vị trí khác nhau, tương đương $\operatorname{wt}(x\oplus y)$. Khoảng cách tối thiểu $d_{\min}$ là khoảng cách nhỏ nhất giữa hai từ mã khác nhau. Hamming (7,4) có $d_{\min}=3$, vì vậy phát hiện chắc chắn tối đa 2 lỗi bit và sửa chắc chắn tối đa 1 lỗi trong mỗi từ mã 7 bit.
+
+Nếu kênh đổi bit, $r=c+e\pmod 2$. Syndrome $s=Hr^T$ xác định một cột của $H$ khi giả thiết tối đa một lỗi. Ví dụ $c=1111111$ bị lật bit $d_2$ thành $r=1011111$; syndrome bằng cột thứ hai của $H$, tức $s=[1\ 1\ 1]^T$. Với nhiều lỗi trong cùng từ mã, syndrome có thể dẫn đến sửa nhầm.
+
+\textbf{BER} là tỉ lệ bit sai trên số bit được so sánh. Nếu chuỗi phát \texttt{0000} và chuỗi nhận \texttt{1111}, khoảng cách Hamming là 4 và $BER=4/4=1=100\%$. Đây là ví dụ so sánh hai chuỗi 4 bit, không phải một từ mã Hamming hoàn chỉnh vì codeword của Hamming có 7 bit. Chỉ số \texttt{corrected\_words=0} của log cho biết bộ giải mã không sửa từ Hamming nào; nó không tự chứng minh BER bằng 0. Muốn tính BER đầu cuối phải có chuỗi phát và chuỗi thu ở cùng phạm vi, đúng thứ tự.
+
+\section{Mã nguồn Huffman}
+
+Huffman gán mã nhị phân tiền tố có độ dài thay đổi cho từng symbol; ở đây symbol là một byte. Symbol xuất hiện thường xuyên thường có mã ngắn hơn. Các đại lượng cơ bản:
+
+\[
+H(X)=-\sum_x p(x)\log_2p(x),\qquad
+\bar L=\sum_x p(x)\,\ell(x),\qquad
+\eta\approx\frac{H(X)}{\bar L}.
+\]
+
+Codebook lưu số symbol bằng 2 byte Big Endian, sau đó là các cặp symbol và độ dài mã. Mã canonical được gán theo độ dài tăng dần, rồi theo symbol khi độ dài bằng nhau. Bitstream đóng gói MSB-first. Header ghi số bit hợp lệ của payload Hamming; byte cuối có thể chứa bit đệm.
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{l>{\raggedright\arraybackslash}X}
+\toprule
+Frame & Codebook và mã canonical\\
+\midrule
+Seq=1 & Cặp \texttt{[0x19/1]}. Mã: \texttt{0x19} $\mapsto$ \texttt{0}.\\
+Seq=2 & Cặp \texttt{[0x37/1], [0x38/2], [0x35/3], [0x36/3]}.\newline Mã: \texttt{0x37} $\mapsto$ \texttt{0}, \texttt{0x38} $\mapsto$ \texttt{10}, \texttt{0x35} $\mapsto$ \texttt{110}, \texttt{0x36} $\mapsto$ \texttt{111}.\\
+\bottomrule
+\end{tabularx}
+\normalsize
+\end{center}
+
+Bộ thu kiểm tra số symbol, độ dài mã, symbol trùng, thứ tự canonical, xung đột tiền tố và tính đầy đủ của cây trước khi giải mã. Codebook Seq=2 thỏa các kiểm tra: $0,10,110,111$ là bộ mã tiền tố đầy đủ.
+
+\section{Kết quả giải mã hai frame trong log}
+
+Các frame dưới đây là chuỗi bit được ghi trong file \texttt{transmit\_uart (1).log(final).log}, không phải dữ liệu giả lập. Toàn bộ frame đã được chép vào \texttt{decoder\_fixed\_uart.c}.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{l c c c c c}
+\toprule
+Frame / luồng & Tổng byte & Codebook & Payload & Bit kênh hợp lệ & Số mẫu\\
+\midrule
+Seq=1, TEMP & 48 & 4 B & 28 B & 224 & 128\\
+Seq=2, HUMD & 76 & 10 B & 50 B & 399 & 128\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Định dạng hiện tại tách nhiệt độ và độ ẩm thành hai luồng độc lập. Mỗi mẫu trong một luồng chiếm một byte nguyên: Stream 0 là nhiệt độ Celsius, Stream 1 là độ ẩm phần trăm RH. Header lưu số mẫu 128 bằng 2 byte Big Endian. Vì vậy decoder giải mã 128 giá trị cho mỗi frame rồi ghép $temp\_rx[i]$ với $humd\_rx[i]$ cùng chỉ số thành 128 cặp; không diễn giải 4 byte thành một cặp như định dạng cũ.
+
+Seq=1 có 32 từ Hamming, cho 128 bit Huffman và 128 giá trị nhiệt độ $25$. Seq=2 có 57 từ Hamming, cho 228 bit; 227 bit hữu ích giải mã 128 giá trị độ ẩm, còn một bit 0 cuối là phần đệm. Codebook độ ẩm ánh xạ $55\mapsto0$, $56\mapsto10$, $53\mapsto110$, $54\mapsto111$.
+
+\begin{center}
+\begin{tabular}{lccc}
+\toprule
+Luồng & Min & Trung bình & Max\\
+\midrule
+TEMP ($^\circ$C) & 25 & 25.00 & 25\\
+HUMD (\%RH) & 53 & 54.96 & 56\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Log kiểm chứng có 128 giá trị TEMP bằng 25; phân bố HUMD là 53: 8 mẫu, 54: 24 mẫu, 55: 61 mẫu, 56: 35 mẫu. Chương trình xử lý hai frame đã ghi cố định lúc khởi động; nó chưa nhận dữ liệu UART trực tiếp hoặc đo cảm biến mới.
+
+\section{Build và phạm vi ứng dụng}
+
+Ứng dụng dùng Zephyr và console UART của board. Trong môi trường Zephyr đã cấu hình, build cho ESP32-S3 bằng:
+
+\begin{center}
+\texttt{west build -b esp32s3\_devkitc/esp32s3/procpu -d build/rx .}
+\end{center}
+
+File C duy nhất trong target hiện tại là \texttt{src/decoder\_fixed\_uart.c}; không còn nhánh chọn build host. Bản build cần \texttt{west}, \texttt{ZEPHYR\_BASE} và board definition phù hợp. Khi thay frame cố định bằng UART trực tiếp, bộ nhận cần giữ đúng header, codebook, số bit hợp lệ và payload.
+
+\end{document}

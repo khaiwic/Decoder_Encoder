@@ -66,3 +66,27 @@ RUN pip install --no-cache-dir pyserial
 
 WORKDIR /workspace
 ENTRYPOINT ["python", "firmware/encoder/sourcepy/collect_logs.py"]
+
+FROM python:3.12-slim AS arduino-builder
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PLATFORMIO_CORE_DIR=/opt/platformio \
+    PYTHONUNBUFFERED=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git \
+    curl \
+    g++ \
+    make \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir platformio pyserial esptool
+
+COPY firmware/ESP-Channel/platformio.ini /tmp/pio-warmup/platformio.ini
+RUN pio pkg install -d /tmp/pio-warmup \
+    && rm -rf /tmp/pio-warmup
+
+WORKDIR /workspace/firmware/ESP-Channel
+CMD ["bash"]

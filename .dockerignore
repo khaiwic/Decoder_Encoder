@@ -3,8 +3,10 @@
 build/
 firmware/*/build/
 firmware/*/.cache/
+firmware/*/.pio/
 **/__pycache__
 **/*.pyc
 Documents/
 Cheatsheet_*
 firmware/*/results/
+firmware/ESP-Channel/result/
