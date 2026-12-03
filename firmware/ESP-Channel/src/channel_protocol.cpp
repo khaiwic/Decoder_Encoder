@@ -22,22 +22,22 @@ bool decodeHeader(const uint8_t header[], Header &info) {
 
   info.mode = header[2];
   info.stream = header[3];
-  info.sequence = readU16(header, 4);
-  info.sampleCount = readU16(header, 6);
-  info.codebookBytes = readU16(header, 8);
-  info.payloadBits = readU32(header, 10);
-  info.payloadBytes = readU16(header, 14);
+  info.seq_id = readU16(header, 4);
+  info.sample_count = readU16(header, 6);
+  info.codebook_bytes = readU16(header, 8);
+  info.payload_bits = readU32(header, 10);
+  info.payload_bytes = readU16(header, 14);
 
   // Kiem tra tung dieu kien, tranh nhan goi vuot kich thuoc mang.
   if (info.stream > 1) return false;
-  if (info.sampleCount == 0) return false;
-  if (info.codebookBytes > MAX_CODEBOOK_BYTES) return false;
-  if (info.payloadBits == 0) return false;
-  if (info.payloadBits > MAX_PAYLOAD_BYTES * 8) return false;
+  if (info.sample_count == 0) return false;
+  if (info.codebook_bytes > MAX_CODEBOOK_BYTES) return false;
+  if (info.payload_bits == 0) return false;
+  if (info.payload_bits > MAX_PAYLOAD_BYTES * 8) return false;
 
   // Chia cho 8, lam tron len. Vi du 399 bit can 50 byte.
-  const uint32_t expectedBytes = (info.payloadBits + 7) / 8;
-  if (info.payloadBytes != expectedBytes) return false;
+  const uint32_t expectedBytes = (info.payload_bits + 7) / 8;
+  if (info.payload_bytes != expectedBytes) return false;
 
   return true;
 }
@@ -64,7 +64,7 @@ bool receiveByte(Frame &frame, uint8_t receivedByte) {
   }
 
   // Buoc B: nhan bang ma Huffman. Neu codebook dai 0 byte thi bo qua.
-  if (frame.codebookReceived < frame.info.codebookBytes) {
+  if (frame.codebookReceived < frame.info.codebook_bytes) {
     frame.codebook[frame.codebookReceived] = receivedByte;
     frame.codebookReceived++;
     return false;
@@ -75,7 +75,7 @@ bool receiveByte(Frame &frame, uint8_t receivedByte) {
   frame.payloadReceived++;
 
   // Chi bao du goi khi da nhan du so byte payload ghi trong header.
-  return frame.payloadReceived == frame.info.payloadBytes;
+  return frame.payloadReceived == frame.info.payload_bytes;
 }
 
 // 3. CHUAN BI NHAN GOI TIEP THEO

@@ -18,14 +18,14 @@ static void build_frame_header(uint8_t hdr[TX_FRAME_HEADER_SIZE], const tx_frame
   hdr[5] = (uint8_t)(frame->seq_id & 0xFFU);
   hdr[6] = (uint8_t)(frame->sample_count >> 8U);
   hdr[7] = (uint8_t)(frame->sample_count & 0xFFU);
-  hdr[8] = (uint8_t)(frame->codebook_len >> 8U);
-  hdr[9] = (uint8_t)(frame->codebook_len & 0xFFU);
-  hdr[10] = (uint8_t)((frame->payload_bit_count >> 24U) & 0xFFU);
-  hdr[11] = (uint8_t)((frame->payload_bit_count >> 16U) & 0xFFU);
-  hdr[12] = (uint8_t)((frame->payload_bit_count >> 8U) & 0xFFU);
-  hdr[13] = (uint8_t)(frame->payload_bit_count & 0xFFU);
-  hdr[14] = (uint8_t)(frame->payload_len >> 8U);
-  hdr[15] = (uint8_t)(frame->payload_len & 0xFFU);
+  hdr[8] = (uint8_t)(frame->codebook_bytes >> 8U);
+  hdr[9] = (uint8_t)(frame->codebook_bytes & 0xFFU);
+  hdr[10] = (uint8_t)((frame->payload_bits >> 24U) & 0xFFU);
+  hdr[11] = (uint8_t)((frame->payload_bits >> 16U) & 0xFFU);
+  hdr[12] = (uint8_t)((frame->payload_bits >> 8U) & 0xFFU);
+  hdr[13] = (uint8_t)(frame->payload_bits & 0xFFU);
+  hdr[14] = (uint8_t)(frame->payload_bytes >> 8U);
+  hdr[15] = (uint8_t)(frame->payload_bytes & 0xFFU);
 }
 
 static void uart_send_bytes(const uint8_t *buf, size_t len) {
@@ -63,7 +63,7 @@ tx_status_t tx_send_frame(const tx_frame_t *frame) {
   if (!device_is_ready(s_tx_uart)) {
     return TX_ERR_NOT_READY;
   }
-  if (!frame || (frame->codebook_len > 0U && !frame->codebook) || (frame->payload_len > 0U && !frame->payload)) {
+  if (!frame || (frame->codebook_bytes > 0U && !frame->codebook) || (frame->payload_bytes > 0U && !frame->payload)) {
     return TX_ERR_INVALID_ARG;
   }
 
@@ -71,11 +71,11 @@ tx_status_t tx_send_frame(const tx_frame_t *frame) {
   build_frame_header(hdr, frame);
 
   uart_send_bytes(hdr, TX_FRAME_HEADER_SIZE);
-  if (frame->codebook_len > 0U) {
-    uart_send_bytes(frame->codebook, frame->codebook_len);
+  if (frame->codebook_bytes > 0U) {
+    uart_send_bytes(frame->codebook, frame->codebook_bytes);
   }
-  if (frame->payload_len > 0U) {
-    uart_send_bytes(frame->payload, frame->payload_len);
+  if (frame->payload_bytes > 0U) {
+    uart_send_bytes(frame->payload, frame->payload_bytes);
   }
 
   return TX_OK;
@@ -89,14 +89,14 @@ void tx_print_sent_bits(const tx_frame_t *frame) {
   uint8_t hdr[TX_FRAME_HEADER_SIZE];
   build_frame_header(hdr, frame);
 
-  size_t total_bytes = (size_t)TX_FRAME_HEADER_SIZE + (size_t)frame->codebook_len + (size_t)frame->payload_len;
-  printk("[TX_UART] Seq=%u | Mode=%u | Stream=%u | Header=%uB | Codebook=%uB | Payload=%uB (%u bits) | Total=%uB (%u bits):\n", (unsigned)frame->seq_id, (unsigned)frame->mode, (unsigned)frame->stream, (unsigned)TX_FRAME_HEADER_SIZE, (unsigned)frame->codebook_len, (unsigned)frame->payload_len, (unsigned)frame->payload_bit_count, (unsigned)total_bytes, (unsigned)(total_bytes * 8U));
+  size_t total_bytes = (size_t)TX_FRAME_HEADER_SIZE + (size_t)frame->codebook_bytes + (size_t)frame->payload_bytes;
+  printk("[TX_UART] Seq=%u | Mode=%u | Stream=%u | Header=%uB | Codebook=%uB | Payload=%uB (%u bits) | Total=%uB (%u bits):\n", (unsigned)frame->seq_id, (unsigned)frame->mode, (unsigned)frame->stream, (unsigned)TX_FRAME_HEADER_SIZE, (unsigned)frame->codebook_bytes, (unsigned)frame->payload_bytes, (unsigned)frame->payload_bits, (unsigned)total_bytes, (unsigned)(total_bytes * 8U));
   print_bytes_as_bits(hdr, TX_FRAME_HEADER_SIZE);
-  if (frame->codebook_len > 0U && frame->codebook) {
-    print_bytes_as_bits(frame->codebook, frame->codebook_len);
+  if (frame->codebook_bytes > 0U && frame->codebook) {
+    print_bytes_as_bits(frame->codebook, frame->codebook_bytes);
   }
-  if (frame->payload_len > 0U && frame->payload) {
-    print_bytes_as_bits(frame->payload, frame->payload_len);
+  if (frame->payload_bytes > 0U && frame->payload) {
+    print_bytes_as_bits(frame->payload, frame->payload_bytes);
   }
   printk("\n");
 }

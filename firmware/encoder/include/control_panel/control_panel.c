@@ -1,4 +1,4 @@
-#include "control_pannel.h"
+#include "control_panel.h"
 
 #include <ctype.h>
 #include <string.h>
@@ -53,7 +53,7 @@ static control_panel_t parse_command_string(const char *cmd, cp_menu_stage_t sta
   return ERROR;
 }
 
-control_pannel_status control_pannel_init(void) {
+control_panel_status_t control_panel_init(void) {
   if (!device_is_ready(s_uart_dev)) {
     return CP_FALSE;
   }
@@ -66,7 +66,7 @@ control_pannel_status control_pannel_init(void) {
   return CP_TRUE;
 }
 
-void control_pannel_print_menu(cp_menu_stage_t stage) {
+void control_panel_print_menu(cp_menu_stage_t stage) {
   printk("\n+--------------------------------------------------------------+\n");
   printk("|                 CONTROL PANEL - DANH SACH LENH               |\n");
   printk("+--------------------------------------------------------------+\n");

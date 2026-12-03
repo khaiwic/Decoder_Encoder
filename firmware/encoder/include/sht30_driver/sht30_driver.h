@@ -1,5 +1,5 @@
-#ifndef _SHT30_DRIVER_H_
-#define _SHT30_DRIVER_H_
+#ifndef SHT30_DRIVER_H
+#define SHT30_DRIVER_H
 
 #include <stdbool.h>
 #include <stddef.h>

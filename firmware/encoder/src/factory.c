@@ -8,7 +8,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
 
-#include "control_pannel.h"
+#include "control_panel.h"
 #include "hamming74_encoder.h"
 #include "huffman_encoder.h"
 #include "logger.h"
@@ -198,7 +198,7 @@ static void build_total_huffman_metrics(huffman_metrics_t *out_m, uint16_t *out_
 
 static void handle_start_mode(void) {
   logger_init();
-  if (control_pannel_init() != CP_TRUE) {
+  if (control_panel_init() != CP_TRUE) {
     printk("[ERROR] Khong the khoi tao UART Console cho Control Panel!\n");
   }
   if (tx_init() != TX_OK) {
@@ -309,10 +309,10 @@ static void send_stream_over_uart(encoder_stream_t stream, const stream_enc_t *e
   frame.stream = (uint8_t)stream;
   frame.seq_id = ++s_ctx.tx_seq_id;
   frame.sample_count = (uint16_t)SHT30_BATCH_SAMPLE_COUNT;
-  frame.codebook_len = (uint16_t)enc->book_bytes;
+  frame.codebook_bytes = (uint16_t)enc->book_bytes;
   frame.codebook = enc->serialized_codebook;
-  frame.payload_bit_count = (uint32_t)enc->ham_metrics.out_bits_count;
-  frame.payload_len = (uint16_t)enc->ham_metrics.out_bytes_count;
+  frame.payload_bits = (uint32_t)enc->ham_metrics.out_bits_count;
+  frame.payload_bytes = (uint16_t)enc->ham_metrics.out_bytes_count;
   frame.payload = enc->hamming_bitstream;
 
   tx_status_t st = tx_send_frame(&frame);
@@ -354,18 +354,18 @@ void factory_run(void) {
     case IDLE:
       active_menu = CP_MENU_IDLE;
       printk("\n[STATE: IDLE] He thong dang o che do cho.\n");
-      control_pannel_print_menu(active_menu);
+      control_panel_print_menu(active_menu);
       break;
 
     case COLLECT:
       handle_collect_mode();
       active_menu = CP_MENU_IDLE;
-      control_pannel_print_menu(active_menu);
+      control_panel_print_menu(active_menu);
       break;
 
     case ENCODER:
       active_menu = handle_encoder_mode() ? CP_MENU_POST_ENCODER : CP_MENU_IDLE;
-      control_pannel_print_menu(active_menu);
+      control_panel_print_menu(active_menu);
       break;
 
     case TRANSMIT_UART:
@@ -376,7 +376,7 @@ void factory_run(void) {
     case ERROR:
     default:
       printk("\n[STATE: ERROR] Lenh Serial \"%s\" KHONG HOP LE!\n", raw_cmd);
-      control_pannel_print_menu(active_menu);
+      control_panel_print_menu(active_menu);
       break;
     }
 

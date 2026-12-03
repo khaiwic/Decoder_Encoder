@@ -1,7 +1,7 @@
 #include "hamming74_encoder.h"
 #include <string.h>
 
-/* G = [I4 | P], c = [a | p1], bit 6 = a0 .. bit 0 = p3 */
+/* G = [I4 | P], c = [a1 a2 a3 a4 | p1 p2 p3], bit 6 = a1 .. bit 0 = p3 */
 static const uint8_t s_gen_rows[HAMMING74_K] = {0x45U, 0x27U, 0x16U, 0x0BU};
 
 /* H = [P^T | I3] */
@@ -24,14 +24,14 @@ static uint8_t popcount7(uint8_t val) {
 uint8_t hamming74_encode_nibble(uint8_t nibble) { return s_hamming74_lut[nibble & 0x0FU]; }
 
 uint8_t hamming74_calc_parity(uint8_t nibble) {
-  uint8_t d1 = (nibble >> 3U) & 1U;
-  uint8_t d2 = (nibble >> 2U) & 1U;
-  uint8_t d3 = (nibble >> 1U) & 1U;
-  uint8_t d4 = (nibble >> 0U) & 1U;
+  uint8_t a1 = (nibble >> 3U) & 1U;
+  uint8_t a2 = (nibble >> 2U) & 1U;
+  uint8_t a3 = (nibble >> 1U) & 1U;
+  uint8_t a4 = (nibble >> 0U) & 1U;
 
-  uint8_t p1 = d1 ^ d2 ^ d3;
-  uint8_t p2 = d2 ^ d3 ^ d4;
-  uint8_t p3 = d1 ^ d2 ^ d4;
+  uint8_t p1 = a1 ^ a2 ^ a3;
+  uint8_t p2 = a2 ^ a3 ^ a4;
+  uint8_t p3 = a1 ^ a2 ^ a4;
 
   return (uint8_t)((p1 << 2U) | (p2 << 1U) | p3);
 }

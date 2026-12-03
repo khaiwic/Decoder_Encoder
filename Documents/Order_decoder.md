@@ -6,7 +6,7 @@
 - **Đọc trước toàn bộ code Khối 1 (`firmware/encoder/`) để bảo đảm tương thích 100% ở mức bit & byte:**
   - `firmware/encoder/CMakeLists.txt`, `firmware/encoder/prj.conf`, `firmware/encoder/app.overlay`, `.clang-format`
   - `firmware/encoder/src/main.c`, `firmware/encoder/src/factory.c`
-  - `firmware/encoder/include/Tx/tx.h`, `firmware/encoder/include/Tx/tx.c`
+  - `firmware/encoder/include/tx/tx.h`, `firmware/encoder/include/tx/tx.c`
   - `firmware/encoder/include/huffman_encoder/huffman_encoder.h`, `firmware/encoder/include/huffman_encoder/huffman_encoder.c`
   - `firmware/encoder/include/hamming74_encoder/hamming74_encoder.h`, `firmware/encoder/include/hamming74_encoder/hamming74_encoder.c`
   - `firmware/encoder/include/logger/logger.h`, `firmware/encoder/include/logger/logger.c`
@@ -49,31 +49,31 @@
 | `3` | 1 B | `uint8_t` | `stream` | `0` = `TEMP`, `1` = `HUMD` |
 | `4..5` | 2 B | `uint16_t` BE | `seq_id` | Số thứ tự frame từ Tx |
 | `6..7` | 2 B | `uint16_t` BE | `sample_count` | Số mẫu gốc trong luồng (mặc định `128`) |
-| `8..9` | 2 B | `uint16_t` BE | `codebook_len` | Tổng số byte của phần `Codebook` (`2 + 2*K`) |
-| `10..13` | 4 B | `uint32_t` BE | `payload_bit_count` | Tổng số bit Hamming hợp lệ trong `Payload` (bội số của `7`) |
-| `14..15` | 2 B | `uint16_t` BE | `payload_len` | Số byte phần `Payload` (`(payload_bit_count + 7) / 8`) |
+| `8..9` | 2 B | `uint16_t` BE | `codebook_bytes` | Tổng số byte của phần `Codebook` (`2 + 2*K`) |
+| `10..13` | 4 B | `uint32_t` BE | `payload_bits` | Tổng số bit Hamming hợp lệ trong `Payload` (bội số của `7`) |
+| `14..15` | 2 B | `uint16_t` BE | `payload_bytes` | Số byte phần `Payload` (`(payload_bits + 7) / 8`) |
 
-2. **Codebook (`codebook_len` byte):**
+2. **Codebook (`codebook_bytes` byte):**
    - `codebook[0..1]` (`uint16_t` BE): `K = used_symbols_count` (`1 <= K <= 256`).
-   - `codebook_len` phải bằng `2 + 2 * K` (nếu sai khác, báo lỗi `RX_ERR_BAD_FRAME`).
+   - `codebook_bytes` phải bằng `2 + 2 * K` (nếu sai khác, báo lỗi `RX_ERR_BAD_FRAME`).
    - Tiếp theo là `K` cặp liên tiếp `(symbol: uint8_t, len: uint8_t)` theo thứ tự Canonical Huffman (`len` tăng dần, cùng `len` thì `symbol` tăng dần).
    - **Quy tắc tái tạo bảng từ mã Canonical Huffman:**
      - Gán `cur_code = 0`, `prev_len = entries[0].len`, từ mã của `entries[0]` là `0` (độ dài `prev_len` bit; kể cả trường hợp đặc biệt **`K == 1`** như luồng `TEMP` của Lô #1 có `symbol = 25, len = 1`, từ mã là `0`).
      - Với `i = 1 .. K - 1`: `cur_code = (cur_code + 1U) << (entries[i].len - prev_len)`, `prev_len = entries[i].len`.
 
-3. **Payload (`payload_len` byte, chứa `payload_bit_count` bit hợp lệ đóng gói MSB-first):**
-   - Bit thứ `bit_idx` (`0 <= bit_idx < payload_bit_count`) nằm ở:
+3. **Payload (`payload_bytes` byte, chứa `payload_bits` bit hợp lệ đóng gói MSB-first):**
+   - Bit thứ `bit_idx` (`0 <= bit_idx < payload_bits`) nằm ở:
      ```c
      uint8_t bit_val = (payload[bit_idx >> 3U] >> (7U - (bit_idx & 7U))) & 1U;
      ```
-   - Chứa `num_blocks = payload_bit_count / 7U` từ mã Hamming(7,4) nối tiếp nhau. Các bit dư từ `payload_bit_count` đến `payload_len * 8 - 1` (0..7 bit cuối của byte cuối cùng) là **bit đệm `0` căn chỉnh byte**, phải bỏ qua.
+   - Chứa `num_blocks = payload_bits / 7U` từ mã Hamming(7,4) nối tiếp nhau. Các bit dư từ `payload_bits` đến `payload_bytes * 8 - 1` (0..7 bit cuối của byte cuối cùng) là **bit đệm `0` căn chỉnh byte**, phải bỏ qua.
 
 ---
 
 ## 4. Cơ sở toán học & Thuật toán giải mã chuẩn bit-level
 
 ### A. Tầng 1: Giải mã khối tuyến tính Hamming(7,4) (`LTTT06`, $c = [a \mid p_1]$)
-Khối 1 dùng mã hệ thống $l = 7, k = 4, r = 3, R = 4/7, d_{\min} = 3$ với bit 6 là MSB (`a0`) và bit 0 là LSB (`p3`):
+Khối 1 dùng mã hệ thống $l = 7, k = 4, r = 3, R = 4/7, d_{\min} = 3$ với bit 6 là MSB (`a1`) và bit 0 là LSB (`p3`):
 - **Ma trận sinh $G = [I_4 \mid P]$ (`0x45, 0x27, 0x16, 0x0B`):**
   - `g0 = [1 0 0 0 1 0 1]`
   - `g1 = [0 1 0 0 1 1 1]`
@@ -93,18 +93,18 @@ Khối 1 dùng mã hệ thống $l = 7, k = 4, r = 3, R = 4/7, d_{\min} = 3$ v�
   - `s = 0` (`000`) $\rightarrow$ `mask = 0x00` (Không lỗi)
   - `s = 1` (`001`) $\rightarrow$ `mask = 0x01` (Lỗi bit 0 / `p3`, cột 6)
   - `s = 2` (`010`) $\rightarrow$ `mask = 0x02` (Lỗi bit 1 / `p2`, cột 5)
-  - `s = 3` (`011`) $\rightarrow$ `mask = 0x08` (Lỗi bit 3 / `a3`, cột 3)
+  - `s = 3` (`011`) $\rightarrow$ `mask = 0x08` (Lỗi bit 3 / `a4`, cột 3)
   - `s = 4` (`100`) $\rightarrow$ `mask = 0x04` (Lỗi bit 2 / `p1`, cột 4)
-  - `s = 5` (`101`) $\rightarrow$ `mask = 0x40` (Lỗi bit 6 / `a0`, cột 0)
-  - `s = 6` (`110`) $\rightarrow$ `mask = 0x10` (Lỗi bit 4 / `a2`, cột 2)
-  - `s = 7` (`111`) $\rightarrow$ `mask = 0x20` (Lỗi bit 5 / `a1`, cột 1)
+  - `s = 5` (`101`) $\rightarrow$ `mask = 0x40` (Lỗi bit 6 / `a1`, cột 0)
+  - `s = 6` (`110`) $\rightarrow$ `mask = 0x10` (Lỗi bit 4 / `a3`, cột 2)
+  - `s = 7` (`111`) $\rightarrow$ `mask = 0x20` (Lỗi bit 5 / `a2`, cột 1)
   - Dạng mảng C hằng:
     ```c
     static const uint8_t s_syndrome_err_mask[8] = {0x00U, 0x01U, 0x02U, 0x08U, 0x04U, 0x40U, 0x10U, 0x20U};
     ```
 - **Sửa lỗi & trích xuất 4 bit tin:**
   - `uint8_t corrected = (r ^ s_syndrome_err_mask[s & 7U]) & 0x7FU;`
-  - `uint8_t nibble = (corrected >> 3U) & 0x0FU;` (lấy `[a0 a1 a2 a3]`).
+  - `uint8_t nibble = (corrected >> 3U) & 0x0FU;` (lấy `[a1 a2 a3 a4]`).
   - Ghi lại từng nibble MSB-first vào buffer `huffman_rx_bitstream` (`total_huff_bits_cap = num_blocks * 4U`).
   - Thống kê bắt buộc trong `hamming74_dec_metrics_t`: `total_blocks`, `clean_blocks` (`s == 0`), `corrected_blocks` (`s != 0`), tổng bit xuất, tỷ lệ lỗi khối, và danh sách vị trí khối/bit đã được sửa (giới hạn lưu log gọn).
 
@@ -125,11 +125,11 @@ Khối 1 dùng mã hệ thống $l = 7, k = 4, r = 3, R = 4/7, d_{\min} = 3$ v�
    - `CMakeLists.txt` (dùng đúng cơ chế `ar qcs` tránh lỗi `ranlib.exe` khóa file trên Windows như `firmware/encoder/CMakeLists.txt`), `prj.conf`, `app.overlay`.
    - `src/main.c`: tối giản tuyệt đối (`#include "decoder_factory.h"` và `int main(void) { decoder_factory_run(); return 0; }`).
    - `src/decoder_factory.h` & `src/decoder_factory.c`: state machine điều phối nhận frame UART1, giải mã, ghép cặp theo lô, đo thời gian bằng `k_cycle_get_32()`.
-   - `include/Rx/rx.h` & `rx.c`: driver nhận frame trên `DEVICE_DT_GET(DT_NODELABEL(uart1))` (bắt đồng bộ `0xAA 0x55`, timeout từng byte tránh treo vô hạn khi mất byte, đọc `Header 16B`, kiểm tra giới hạn buffer `codebook_len <= 514`, `payload_len <= 512`, đọc đủ `codebook` + `payload`).
+   - `include/Rx/rx.h` & `rx.c`: driver nhận frame trên `DEVICE_DT_GET(DT_NODELABEL(uart1))` (bắt đồng bộ `0xAA 0x55`, timeout từng byte tránh treo vô hạn khi mất byte, đọc `Header 16B`, kiểm tra giới hạn buffer `codebook_bytes <= 514`, `payload_bytes <= 512`, đọc đủ `codebook` + `payload`).
    - `include/hamming74_decoder/hamming74_decoder.h` & `.c`: tính syndrome, sửa lỗi 1 bit, tách nibble, tự kiểm tra `G * H^T = 0` và `hamming74_dec_metrics_t`.
    - `include/huffman_decoder/huffman_decoder.h` & `.c`: parse serialized codebook, dựng mã Canonical, giải mã bitstream tới `sample_count`.
    - `include/decoder_logger/decoder_logger.h` & `.c`: in ma trận 128 mẫu, bảng phân bố xác suất, bảng mã Canonical Huffman tái tạo, thống kê Hamming(7,4), thống kê môi trường & cặp `(Temp, Humd)`, phát marker `[LOG_STAGE_START]` / `[LOG_STAGE_END]`.
-   - `include/control_pannel/control_pannel.h` & `.c`: hỗ trợ các lệnh qua Serial Console như `LISTEN` (chờ nhận frame UART1), `SELFTEST` (chạy kiểm thử nội bộ với dữ liệu mẫu + tiêm lỗi 1 bit không cần nối dây), `STATUS` / `IDLE`.
+   - `include/control_panel/control_panel.h` & `.c`: hỗ trợ các lệnh qua Serial Console như `LISTEN` (chờ nhận frame UART1), `SELFTEST` (chạy kiểm thử nội bộ với dữ liệu mẫu + tiêm lỗi 1 bit không cần nối dây), `STATUS` / `IDLE`.
 2. **Ràng buộc Embedded C17 & Zephyr:**
    - Không dùng `malloc`/`calloc`, không cấp phát mảng lớn trên stack; gom buffer (`codebook_buf`, `payload_buf`, `huffman_rx_buf`, `temp_rx[128]`, `humd_rx[128]`) vào `static` BSS.
    - Không viết bất kỳ mã CRC-8 hay CRC-32 nào (đúng yêu cầu toàn dự án).

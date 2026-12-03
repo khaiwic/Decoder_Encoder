@@ -37,21 +37,21 @@ void printBits(const uint8_t data[], size_t length) {
 
 // Dung chung cho hai log RX/TX: thong tin goi, sau do la ca dong bit.
 void printFrameData(const char *tag) {
-  const size_t totalBytes = channel::HEADER_BYTES + frame.info.codebookBytes +
-                            frame.info.payloadBytes;
+  const size_t totalBytes = channel::HEADER_BYTES + frame.info.codebook_bytes +
+                            frame.info.payload_bytes;
 
   Serial.printf("[%s] Seq=%u | Mode=%u | Stream=%u | Header=%uB | "
                 "Codebook=%uB | Payload=%uB (%lu bits) | Total=%uB (%lu bits):\n",
-                tag, unsigned(frame.info.sequence), unsigned(frame.info.mode),
+                tag, unsigned(frame.info.seq_id), unsigned(frame.info.mode),
                 unsigned(frame.info.stream), unsigned(channel::HEADER_BYTES),
-                unsigned(frame.info.codebookBytes), unsigned(frame.info.payloadBytes),
-                static_cast<unsigned long>(frame.info.payloadBits),
+                unsigned(frame.info.codebook_bytes), unsigned(frame.info.payload_bytes),
+                static_cast<unsigned long>(frame.info.payload_bits),
                 unsigned(totalBytes), static_cast<unsigned long>(totalBytes * 8));
 
   // Noi lien ba phan, khong chen khoang trang hay xuong dong giua chung.
   printBits(frame.header, channel::HEADER_BYTES);
-  printBits(frame.codebook, frame.info.codebookBytes);
-  printBits(frame.payload, frame.info.payloadBytes);
+  printBits(frame.codebook, frame.info.codebook_bytes);
+  printBits(frame.payload, frame.info.payload_bytes);
   Serial.println();
 }
 
@@ -74,30 +74,30 @@ void printForwardedFrame() {
 void forwardFrame() {
   // Chi mo phong AWGN tren payload; giu nguyen header, codebook va bit dem.
   const uint32_t errors = channel::applyAwgn(
-      frame.payload, frame.info.payloadBits, noiseSigma, esp_random);
+      frame.payload, frame.info.payload_bits, noiseSigma, esp_random);
 
   // Gui header + codebook + payload da quyet dinh lai sau nhieu Gauss.
   const size_t headerSent = Serial1.write(frame.header, channel::HEADER_BYTES);
-  const size_t codebookSent = Serial1.write(frame.codebook, frame.info.codebookBytes);
-  const size_t payloadSent = Serial1.write(frame.payload, frame.info.payloadBytes);
+  const size_t codebookSent = Serial1.write(frame.codebook, frame.info.codebook_bytes);
+  const size_t payloadSent = Serial1.write(frame.payload, frame.info.payload_bytes);
   if (headerSent != channel::HEADER_BYTES ||
-      codebookSent != frame.info.codebookBytes ||
-      payloadSent != frame.info.payloadBytes) {
+      codebookSent != frame.info.codebook_bytes ||
+      payloadSent != frame.info.payload_bytes) {
     Serial.println("[ERROR] UART khong gui du goi");
     return;
   }
 
   ++forwardedFrames;
-  totalBits += frame.info.payloadBits;
+  totalBits += frame.info.payload_bits;
   totalErrors += errors;
   printForwardedFrame();
   Serial.printf("[CHANNEL] seq=%u mode=%u stream=%s bits=%lu model=AWGN "
                 "sigma=%.6f errors=%lu BER=%.6f\n",
-                unsigned(frame.info.sequence), unsigned(frame.info.mode),
+                unsigned(frame.info.seq_id), unsigned(frame.info.mode),
                 frame.info.stream == 0 ? "TEMP" : "HUMD",
-                static_cast<unsigned long>(frame.info.payloadBits),
+                static_cast<unsigned long>(frame.info.payload_bits),
                 noiseSigma, static_cast<unsigned long>(errors),
-                double(errors) / frame.info.payloadBits);
+                double(errors) / frame.info.payload_bits);
 }
 
 // Nhap sigma=0.5 + Enter de chon do lech chuan nhieu Gauss.

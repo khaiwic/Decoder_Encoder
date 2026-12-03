@@ -138,8 +138,8 @@ Theo [app.overlay](file:///C:/Users/ADMIN/Documents/Decoder_and_Encoder/firmware
 - `include/sht30_driver/`: Đọc Single-Shot `0x2400` (6 byte I²C, không dùng CRC-8), làm tròn nhiệt độ/độ ẩm thành số nguyên dương 8-bit vào `temp[128]` (`[0, 255]`) và `humd[128]` (`[0, 100]`).
 - `include/huffman_encoder/`: Nén Canonical Huffman độc lập cho từng luồng 128 byte (`LTTT05`), sinh `Codebook` (`2 + 2*K` byte).
 - `include/hamming74_encoder/`: Mã hóa khối tuyến tính Hamming(7,4) dạng hệ thống $c = [a \mid p_1]$ theo `LTTT06` ($l=7, k=4, r=3, R=4/7, d_{\min}=3$).
-- `include/control_pannel/`: Nhận lệnh Serial 2 bước (`COLLECT | ENCODER` → `IDLE | TRANSMIT_UART`).
-- `include/Tx/`: Đóng gói frame `[Header 16B (0xAA 0x55)] + [Codebook] + [Payload]` gửi qua `uart1` (`GPIO17`) và in toàn bộ chuỗi bit `0`/`1` ra Serial Console.
+- `include/control_panel/`: Nhận lệnh Serial 2 bước (`COLLECT | ENCODER` → `IDLE | TRANSMIT_UART`).
+- `include/tx/`: Đóng gói frame `[Header 16B (0xAA 0x55)] + [Codebook] + [Payload]` gửi qua `uart1` (`GPIO17`) và in toàn bộ chuỗi bit `0`/`1` ra Serial Console.
 - `include/logger/`: In ma trận 128 mẫu, bảng xác suất tăng dần, bảng mã Huffman, tham số & bước Hamming(7,4), các dòng `[CSV_DATA]` và marker `[LOG_STAGE_START]` / `[LOG_STAGE_END]`.
 
 ---
@@ -239,7 +239,7 @@ Mỗi lô được tự động lưu thành thư mục riêng trong `firmware/en
 
 ### 1. Nguyên lý & Đấu nối phần cứng
 
-Module dùng **PlatformIO (Arduino Core `espressif32`)**, nhận frame nhị phân trên `Serial1`, ánh xạ từng bit `payloadBits` theo BPSK (`0 -> -1`, `1 -> +1`), cộng nhiễu Gauss $n \sim \mathcal{N}(0, \sigma^2)$ bằng phép biến đổi Box–Muller (sử dụng `esp_random()`), quyết định cứng rồi phát tiếp sang Khối 3. Header `16 B`, `Codebook` và bit đệm ở byte cuối được giữ nguyên.
+Module dùng **PlatformIO (Arduino Core `espressif32`)**, nhận frame nhị phân trên `Serial1`, ánh xạ từng bit `payload_bits` theo BPSK (`0 -> -1`, `1 -> +1`), cộng nhiễu Gauss $n \sim \mathcal{N}(0, \sigma^2)$ bằng phép biến đổi Box–Muller (sử dụng `esp_random()`), quyết định cứng rồi phát tiếp sang Khối 3. Header `16 B`, `Codebook` và bit đệm ở byte cuối được giữ nguyên.
 
 | Chân ESP32-S3 #2 (`ESP-Channel`) | Chức năng | Kết nối |
 | :---: | :--- | :--- |

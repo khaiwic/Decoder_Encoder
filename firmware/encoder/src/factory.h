@@ -1,5 +1,5 @@
-#ifndef _FACTORY_H_
-#define _FACTORY_H_
+#ifndef FACTORY_H
+#define FACTORY_H
 
 #ifdef __cplusplus
 extern "C" {

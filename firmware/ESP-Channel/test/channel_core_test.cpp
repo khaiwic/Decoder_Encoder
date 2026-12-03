@@ -1,4 +1,4 @@
-﻿#include <assert.h>
+#include <assert.h>
 #include <stdio.h>
 #include <string.h>
 #include <cmath>
@@ -44,9 +44,9 @@ std::vector<Bytes> loadLoggedFrames() {
 Bytes forwarded(const channel::Frame &reader) {
   Bytes result(reader.header, reader.header + channel::HEADER_BYTES);
   result.insert(result.end(), reader.codebook,
-                reader.codebook + reader.info.codebookBytes);
+                reader.codebook + reader.info.codebook_bytes);
   result.insert(result.end(), reader.payload,
-                reader.payload + reader.info.payloadBytes);
+                reader.payload + reader.info.payload_bytes);
   return result;
 }
 
@@ -74,31 +74,31 @@ void testLoggedFrames(const std::vector<Bytes> &frames) {
     channel::Frame reader;
     readFrame(reader, frames[i]);
     const channel::Header &h = reader.info;
-    assert(h.mode == 0 && h.stream == i && h.sequence == i + 1);
-    assert(h.sampleCount == 128);
-    assert(h.codebookBytes == (i == 0 ? 4 : 10));
-    assert(h.payloadBits == (i == 0 ? 224 : 399));
-    assert(h.payloadBytes == (i == 0 ? 28 : 50));
+    assert(h.mode == 0 && h.stream == i && h.seq_id == i + 1);
+    assert(h.sample_count == 128);
+    assert(h.codebook_bytes == (i == 0 ? 4 : 10));
+    assert(h.payload_bits == (i == 0 ? 224 : 399));
+    assert(h.payload_bytes == (i == 0 ? 28 : 50));
     assert(frames[i].size() == (i == 0 ? 48 : 76));
-    assert(hamming[i].size() == h.payloadBits);
-    for (uint32_t bit = 0; bit < h.payloadBits; ++bit) {
+    assert(hamming[i].size() == h.payload_bits);
+    for (uint32_t bit = 0; bit < h.payload_bits; ++bit) {
       assert(((reader.payload[bit / 8] >> (7 - bit % 8)) & 1) ==
              unsigned(hamming[i][bit] - '0'));
     }
 
-    assert(channel::applyAwgn(reader.payload, h.payloadBits, 0, zeroRandom) == 0);
+    assert(channel::applyAwgn(reader.payload, h.payload_bits, 0, zeroRandom) == 0);
     assert(forwarded(reader) == frames[i]);
     // Ham random luon tra 0 tao nhieu DUONG lon: moi bit duoc quyet dinh la 1.
-    const uint32_t errors = channel::applyAwgn(reader.payload, h.payloadBits, 1, zeroRandom);
+    const uint32_t errors = channel::applyAwgn(reader.payload, h.payload_bits, 1, zeroRandom);
     const Bytes noisy = forwarded(reader);
-    const size_t offset = channel::HEADER_BYTES + h.codebookBytes;
+    const size_t offset = channel::HEADER_BYTES + h.codebook_bytes;
     for (size_t j = 0; j < offset; ++j) assert(noisy[j] == frames[i][j]);
     uint32_t countedErrors = 0;
-    for (uint32_t bit = 0; bit < uint32_t(h.payloadBytes) * 8; ++bit) {
+    for (uint32_t bit = 0; bit < uint32_t(h.payload_bytes) * 8; ++bit) {
       const uint8_t mask = uint8_t(0x80u >> (bit % 8));
       const bool changed = ((noisy[offset + bit / 8] ^ frames[i][offset + bit / 8]) & mask) != 0;
       if (changed) ++countedErrors;
-      if (bit < h.payloadBits) {
+      if (bit < h.payload_bits) {
         assert((noisy[offset + bit / 8] & mask) != 0);
       } else {
         assert(!changed); // Bit dem khong chiu nhieu.
@@ -106,8 +106,8 @@ void testLoggedFrames(const std::vector<Bytes> &frames) {
     }
     assert(errors == countedErrors);
     printf("Logged frame seq=%u: %lu bytes, %lu payload bits, AWGN/padding PASS\n",
-           unsigned(h.sequence), static_cast<unsigned long>(frames[i].size()),
-           static_cast<unsigned long>(h.payloadBits));
+           unsigned(h.seq_id), static_cast<unsigned long>(frames[i].size()),
+           static_cast<unsigned long>(h.payload_bits));
   }
 }
 
@@ -157,7 +157,7 @@ void testFraming(const std::vector<Bytes> &frames) {
                            2, 2, 0, 0, 0x80, 0, 0x10, 0};
   memcpy(largest.data(), header, sizeof(header));
   readFrame(reader, largest);
-  assert(reader.info.sequence == 0x1234);
+  assert(reader.info.seq_id == 0x1234);
   assert(forwarded(reader) == largest);
 
   // Header cho phep codebook rong: byte sau header phai vao thang payload.

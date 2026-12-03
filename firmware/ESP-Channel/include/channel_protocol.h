@@ -12,13 +12,13 @@ constexpr size_t MAX_PAYLOAD_BYTES = 4096;
 
 // Thong tin doc duoc tu 16 byte header cua may phat.
 struct Header {
-  uint8_t mode;           // Hai goi ENCODER trong log co mode = 0.
-  uint8_t stream;         // 0: nhiet do TEMP; 1: do am HUMD.
-  uint16_t sequence;      // So thu tu goi.
-  uint16_t sampleCount;   // So mau, hien tai la 128.
-  uint16_t codebookBytes; // So byte bang ma Huffman.
-  uint32_t payloadBits;   // So bit du lieu co nghia, khong tinh bit dem.
-  uint16_t payloadBytes;  // So byte chua payload, ke ca bit dem.
+  uint8_t mode;            // Hai goi ENCODER trong log co mode = 0.
+  uint8_t stream;          // 0: nhiet do TEMP; 1: do am HUMD.
+  uint16_t seq_id;         // So thu tu goi.
+  uint16_t sample_count;   // So mau, hien tai la 128.
+  uint16_t codebook_bytes; // So byte bang ma Huffman.
+  uint32_t payload_bits;   // So bit du lieu co nghia, khong tinh bit dem.
+  uint16_t payload_bytes;  // So byte chua payload, ke ca bit dem.
 };
 
 // Mot goi gom 3 phan. Moi phan co mang luu rieng cho de theo doi.

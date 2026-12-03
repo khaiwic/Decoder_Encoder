@@ -154,7 +154,7 @@ static bool trailing_bits_are_zero(const uint8_t *data, size_t first_bit,
     return true;
 }
 
-/* Decode systematic Hamming(7,4) words [d1 d2 d3 d4 p1 p2 p3]. */
+/* Decode systematic Hamming(7,4) words c = [a1 a2 a3 a4 | p1 p2 p3]. */
 static hamming_result_t hamming74_decode(const uint8_t *input,
                                          size_t input_bytes,
                                          size_t valid_bits,
@@ -181,7 +181,7 @@ static hamming_result_t hamming74_decode(const uint8_t *input,
         output[i] = 0U;
     }
 
-    /* Syndrome columns for positions d1,d2,d3,d4,p1,p2,p3 are 5,7,6,3,4,2,1. */
+    /* Syndrome columns for positions a1,a2,a3,a4,p1,p2,p3 are 5,7,6,3,4,2,1. */
     static const uint8_t syndrome_for_position[7] = { 5U, 7U, 6U, 3U, 4U, 2U, 1U };
     size_t output_bit = 0U;
     const size_t word_count = valid_bits / 7U;
@@ -418,36 +418,36 @@ static bool decode_one_frame(const fixed_frame_t *fixed_frame)
     }
 
     const unsigned mode = frame[2];
-    const unsigned stream_id = frame[3];
-    const unsigned sequence = read_u16_be(frame + 4U);
+    const unsigned stream = frame[3];
+    const unsigned seq_id = read_u16_be(frame + 4U);
     const size_t sample_count = read_u16_be(frame + 6U);
     const size_t codebook_bytes = read_u16_be(frame + 8U);
-    const size_t channel_valid_bits = read_u32_be(frame + 10U);
+    const size_t payload_bits = read_u32_be(frame + 10U);
     const size_t payload_bytes = read_u16_be(frame + 14U);
 
     if (codebook_bytes > fixed_frame->length - UART_HEADER_BYTES ||
         payload_bytes != fixed_frame->length - UART_HEADER_BYTES - codebook_bytes ||
-        mode != 0U || stream_id > 1U || sample_count == 0U ||
+        mode != 0U || stream > 1U || sample_count == 0U ||
         sample_count > MAX_SAMPLE_COUNT ||
-        channel_valid_bits == 0U || channel_valid_bits > MAX_HAMMING_BITS ||
-        channel_valid_bits % 7U != 0U ||
-        payload_bytes != channel_valid_bits / 8U + (channel_valid_bits % 8U != 0U)) {
+        payload_bits == 0U || payload_bits > MAX_HAMMING_BITS ||
+        payload_bits % 7U != 0U ||
+        payload_bytes != payload_bits / 8U + (payload_bits % 8U != 0U)) {
         printk("[ERROR] Invalid UART header lengths or bit counts.\n");
         return false;
     }
 
     const size_t payload_bit_capacity = payload_bytes * 8U;
-    if (channel_valid_bits < payload_bit_capacity &&
+    if (payload_bits < payload_bit_capacity &&
         !trailing_bits_are_zero(frame + UART_HEADER_BYTES + codebook_bytes,
-                                channel_valid_bits,
-                                payload_bit_capacity - channel_valid_bits)) {
-        printk("[ERROR] Non-zero fill bits after channel_valid_bits.\n");
+                                payload_bits,
+                                payload_bit_capacity - payload_bits)) {
+        printk("[ERROR] Non-zero fill bits after payload_bits.\n");
         return false;
     }
 
     const uint8_t *codebook = frame + UART_HEADER_BYTES;
     const uint8_t *received_payload = codebook + codebook_bytes;
-    const size_t huffman_bits_after_hamming = (channel_valid_bits / 7U) * 4U;
+    const size_t huffman_bits_after_hamming = (payload_bits / 7U) * 4U;
     const size_t huffman_bytes = huffman_bits_after_hamming / 8U +
                                  (huffman_bits_after_hamming % 8U != 0U);
     if (huffman_bytes > sizeof(huffman_payload)) {
@@ -457,9 +457,9 @@ static bool decode_one_frame(const fixed_frame_t *fixed_frame)
 
     printk("\n[%s] Seq=%u | Mode=%u | Stream=%u | Header=%uB | Codebook=%uB | "
            "SampleCount=%u | Payload=%uB (%u bits) | Total=%uB (%u bits)\n",
-           fixed_frame->name, sequence, mode, stream_id, UART_HEADER_BYTES,
+           fixed_frame->name, seq_id, mode, stream, UART_HEADER_BYTES,
            (unsigned)codebook_bytes, (unsigned)sample_count,
-           (unsigned)payload_bytes, (unsigned)channel_valid_bits,
+           (unsigned)payload_bytes, (unsigned)payload_bits,
            (unsigned)fixed_frame->length,
            (unsigned)(fixed_frame->length * 8U));
 
@@ -471,12 +471,12 @@ static bool decode_one_frame(const fixed_frame_t *fixed_frame)
     }
     print_codebook(codebook, symbol_count, code_by_symbol, length_by_symbol);
 
-    printk("a[] (Hamming payload from UART) = ");
+    printk("r[] (Hamming payload from UART) = ");
     print_bits(received_payload, payload_bytes);
     printk("\n");
 
     const hamming_result_t hamming =
-        hamming74_decode(received_payload, payload_bytes, channel_valid_bits,
+        hamming74_decode(received_payload, payload_bytes, payload_bits,
                          huffman_payload, sizeof(huffman_payload));
     if (hamming.status != HAMMING_OK ||
         hamming.output_bits != huffman_bits_after_hamming) {
@@ -485,7 +485,7 @@ static bool decode_one_frame(const fixed_frame_t *fixed_frame)
         return false;
     }
     printk("[HAMMING] words=%u | corrected_words=%u | Huffman_bits=%u\n",
-           (unsigned)(channel_valid_bits / 7U),
+           (unsigned)(payload_bits / 7U),
            (unsigned)hamming.corrected_words,
            (unsigned)hamming.output_bits);
 
@@ -542,20 +542,20 @@ static bool decode_one_frame(const fixed_frame_t *fixed_frame)
                "the received bitstream still contains channel errors.\n");
     }
 
-    printk("b[] (one-byte sensor sample values) = ");
+    printk("x_hat[] (decoded 8-bit sensor samples) = ");
     print_bits(decoded_values, decoded.decoded_bytes);
     printk("\n");
 
-    uint8_t *stream_samples = stream_id == 0U ? temp_rx : humd_rx;
+    uint8_t *stream_samples = stream == 0U ? temp_rx : humd_rx;
     for (size_t i = 0U; i < decoded.decoded_bytes; ++i) {
-        if (stream_id == 1U && decoded_values[i] > 100U) {
+        if (stream == 1U && decoded_values[i] > 100U) {
             printk("[ERROR] Humidity sample %u is outside 0..100: %u\n",
                    (unsigned)i, (unsigned)decoded_values[i]);
             return false;
         }
         stream_samples[i] = decoded_values[i];
     }
-    if (stream_id == 0U) {
+    if (stream == 0U) {
         temp_sample_count = decoded.decoded_bytes;
         printk("[STREAM] TEMP decoded=%u/%u samples\n",
                (unsigned)temp_sample_count, (unsigned)sample_count);

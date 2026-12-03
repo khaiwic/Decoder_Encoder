@@ -19,9 +19,9 @@ typedef struct {
   uint8_t stream;
   uint16_t seq_id;
   uint16_t sample_count;
-  uint16_t codebook_len;
-  uint32_t payload_bit_count;
-  uint16_t payload_len;
+  uint16_t codebook_bytes;
+  uint32_t payload_bits;
+  uint16_t payload_bytes;
   const uint8_t *codebook;
   const uint8_t *payload;
 } tx_frame_t;

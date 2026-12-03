@@ -1,5 +1,5 @@
-#ifndef _HAMMING74_ENCODER_H_
-#define _HAMMING74_ENCODER_H_
+#ifndef HAMMING74_ENCODER_H
+#define HAMMING74_ENCODER_H
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -12,8 +12,6 @@ extern "C" {
 #define HAMMING74_L 7U
 #define HAMMING74_K 4U
 #define HAMMING74_R 3U
-#define HAMMING74_N HAMMING74_L
-#define HAMMING74_M HAMMING74_R
 #define HAMMING74_CODE_RATE 0.57142857f
 #define HAMMING74_LUT_SIZE 16U
 

@@ -1,5 +1,5 @@
-#ifndef _HUFFMAN_ENCODER_H_
-#define _HUFFMAN_ENCODER_H_
+#ifndef HUFFMAN_ENCODER_H
+#define HUFFMAN_ENCODER_H
 
 #include <stdbool.h>
 #include <stddef.h>

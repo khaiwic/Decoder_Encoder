@@ -19,8 +19,8 @@ target_include_directories(app PRIVATE
     include/huffman_encoder
     include/logger
     include/sht30_driver
-    include/control_pannel
-    include/Tx
+    include/control_panel
+    include/tx
     )
 
 target_sources(app PRIVATE
@@ -30,6 +30,6 @@ target_sources(app PRIVATE
     include/huffman_encoder/huffman_encoder.c
     include/logger/logger.c
     include/sht30_driver/sht30_driver.c
-    include/control_pannel/control_pannel.c
-    include/Tx/tx.c
+    include/control_panel/control_panel.c
+    include/tx/tx.c
     )
