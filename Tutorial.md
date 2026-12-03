@@ -7,7 +7,7 @@ Tài liệu này tổng hợp hướng dẫn chi tiết cho từng module trong 
 
 ---
 
-## Phần 0 — Tổng quan hệ thống, Chuẩn bị môi trường & Tìm cổng COM
+## Phần 0 — Tổng quan hệ thống, Chuẩn bị Container & Tìm cổng Serial
 
 ### 1. Sơ đồ tổng quan & Đấu nối UART liên khối (`115200 bps, 8N1, 3.3V`)
 
@@ -15,14 +15,14 @@ Tài liệu này tổng hợp hướng dẫn chi tiết cho từng module trong 
 | :--- | :--- | :--- | :--- | :--- |
 | **Khối 1 (TX)** | `firmware/encoder` | Zephyr RTOS | `esp32s3_devkitc/esp32s3/procpu` | Đọc 128 mẫu SHT30, mã hóa Canonical Huffman + Hamming(7,4), phát frame qua UART1 |
 | **Khối 2 (Channel)** | `firmware/ESP-Channel` | Arduino Core (PlatformIO) | `esp32-s3-devkitm-1` | Nhận frame nhị phân qua Serial1, mô phỏng BPSK + AWGN trên payload, chuyển tiếp |
-| **Khối 3 (RX)** | `firmware/decoder` | Zephyr RTOS | `esp32s3_devkitc/esp32s3/procpu` | Giải mã Hamming(7,4) → Canonical Huffman các frame `[TX_UART]` nhúng sẵn từ log sau kênh |
+| **Khối 3 (RX)** | `firmware/decoder` | Zephyr RTOS | `esp32s3_devkitc/esp32s3/procpu` | Nhận frame qua UART1 (`GPIO18`), sửa lỗi Hamming(7,4) → giải mã Canonical Huffman theo lệnh `START` → `IDLE` → `DECODER` |
 
-Đấu nối dây UART giữa Khối 1 và Khối 2 (khi chạy liên thông):
+Đấu nối dây UART liên thông giữa 3 khối:
 
 ```text
-ESP Khối 1 (Encoder)              ESP Khối 2 (ESP-Channel)          Khối 3 / USB-TTL (quan sát)
+ESP Khối 1 (Encoder)              ESP Khối 2 (ESP-Channel)          ESP Khối 3 (Decoder)
 GPIO17 (UART1 TX) --------------> GPIO16 (Serial1 RX)
-                                  GPIO17 (Serial1 TX) ------------> RX (3.3V)
+                                  GPIO17 (Serial1 TX) ------------> GPIO18 (UART1 RX)
 GND ----------------------------  GND ----------------------------- GND
 ```
 
@@ -30,77 +30,57 @@ GND ----------------------------  GND ----------------------------- GND
 
 ---
 
-### 2. Kích hoạt môi trường Zephyr cục bộ (Windows PowerShell)
+### 2. Tìm thiết bị Serial (`/dev/ttyACM*` / `/dev/ttyUSB*`)
 
-Nếu build/flash trực tiếp trên Windows (dùng cho `firmware/encoder` và `firmware/decoder`):
+Chạy trên máy host Linux hoặc bên trong container (`zephyr-dev-shell` / `esp-channel-shell`) để kiểm tra cổng USB của các board ESP32-S3:
 
-```powershell
-Set-Location C:\zephyrproject
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
-.\.venv312\Scripts\Activate.ps1
-
-$env:ZEPHYR_BASE = 'C:\zephyrproject\zephyr'
-$env:ZEPHYR_SDK_INSTALL_DIR = 'C:\zephyr-sdk-1.0.1'
-$env:ZEPHYR_TOOLCHAIN_VARIANT = 'zephyr'
-```
-
-Kiểm tra nhanh môi trường:
-
-```powershell
-python --version
-west --version
-west topdir
-west sdk list
-```
-
-Mở dự án trong VS Code:
-
-```powershell
-code -n C:\Users\ADMIN\Documents\Decoder_and_Encoder
+```bash
+ls -l /dev/ttyACM* /dev/ttyUSB*
+ls -l /dev/serial/by-path/
+dmesg | grep -E "ttyACM|ttyUSB" | tail -n 10
 ```
 
 ---
 
-### 3. Tìm cổng COM / thiết bị Serial
-
-- **Trên Windows (Device Manager):** Mở **Device Manager** → **Ports (COM & LPT)** để xem tên cổng (`COM3`, `COM5`, ...).
-- **Bằng Python (`pyserial`):**
-
-```powershell
-python -m serial.tools.list_ports
-```
-
-- **Trên Linux / WSL2:**
-
-```bash
-ls -l /dev/ttyACM* /dev/ttyUSB*
-dmesg | grep -E "ttyACM|ttyUSB" | tail -n 10
-```
-
-- **Gắn USB vào WSL2 khi chạy flash/monitor bằng Docker Desktop trên Windows:**
-  Chạy PowerShell với quyền Administrator trên Windows để attach thiết bị USB vào WSL2 bằng `usbipd-win`:
-
-```powershell
-usbipd list
-usbipd attach --wsl --busid <BUSID>
-```
-
-### 4. Mẹo thao tác nhanh với Docker Container (`dev-shell` / `channel-shell`)
+### 3. Khởi chạy & Thao tác Docker Container trên Antigravity IDE / Linux
 
 | Vị trí terminal | Dấu nhắc điển hình | Lệnh chạy được |
 | :--- | :--- | :--- |
-| **Máy Host** | `user@host:~/Decoder_and_Encoder$` | `docker`, `docker compose`, `lsusb`, `dmesg` |
-| **Trong Container** | `root@<id>:/workspace#` | `west build`, `west flash`, `pio run`, `ls /dev/ttyACM*` |
+| **Máy Host** (Terminal IDE) | `user@host:~/Decoder_Encoder-main$` | `docker`, `docker compose`, `lsusb`, `dmesg` |
+| **Container Zephyr** (Khối 1 & 3) | `root@<id>:/workspace#` | `west build`, `west flash`, `west espressif monitor`, `ls /dev/ttyACM*` |
+| **Container PlatformIO** (Khối 2) | `root@<id>:/workspace/firmware/ESP-Channel#` | `pio run`, `pio device monitor`, `ls /dev/ttyACM*` |
 
-- Khởi chạy container Zephyr nền và mở bash tương tác (đã gắn sẵn `/dev:/dev`, `privileged: true`):
+> **Lưu ý quan trọng:** Luôn chạy các lệnh `docker compose ...` ở **terminal máy host** (mở trong Antigravity IDE bằng ``Ctrl + ` ``), **không** chạy lồng bên trong container đang mở.
+
+- **Khởi chạy container Zephyr (`zephyr-dev-shell`) cho Khối 1 & Khối 3** (đã gắn sẵn `/workspace` và `/dev:/dev`, `privileged: true`):
 
 ```bash
 docker compose --profile dev up -d dev-shell
 docker exec -it zephyr-dev-shell bash
+
+# Dừng container khi xong việc:
+docker compose --profile dev down
 ```
 
+- **Khởi chạy container PlatformIO / Arduino (`esp-channel-shell`) cho Khối 2 (`firmware/ESP-Channel`):**
+
+```bash
+docker compose --profile channel-dev up -d channel-shell
+docker exec -it esp-channel-shell bash
+
+# Dừng container khi xong việc:
+docker compose --profile channel-dev down
+```
+
+- **Thao tác trên Antigravity IDE / VS Code:**
+  - **Cách 1 (khuyên dùng):** Mở terminal tích hợp (``Ctrl + ` ``) và chạy các lệnh Docker ở trên.
+  - **Cách 2 (Attach toàn bộ IDE vào container):** Cài extension **Dev Containers**, khởi chạy `dev-shell` (hoặc `channel-shell`), nhấn `Ctrl + Shift + P` → **Dev Containers: Attach to Running Container...** → chọn `/zephyr-dev-shell` (hoặc `/esp-channel-shell`) → mở thư mục `/workspace`.
+
 - **Xử lý nhanh sự cố hay gặp:**
-  - Nếu `build/encoder` hoặc `build/decoder` từng được tạo trên Windows rồi mang sang Docker Linux build lại, hãy xóa thư mục build cũ một lần (`rm -rf /workspace/build/encoder`) trước khi `west build`.
+  - **Lỗi `ninja: error: loading 'build.ninja': No such file or directory`:** Thường xảy ra khi `build/encoder` hoặc `build/decoder` bị lỗi CMake giữa chừng rồi chạy lại với `-p auto`. Khắc phục bằng cách build sạch với `-p always` (`west build -p always ...`) hoặc xóa thư mục build bên trong container (`rm -rf /workspace/build/encoder`).
+  - **Quyền `root` trên thư mục `build/` (Linux host):** Container chạy với quyền `root` nên `build/encoder` và `build/decoder` sẽ thuộc sở hữu `root:root`. Nếu cần xóa từ máy host, dùng `sudo rm -rf build/encoder` (hoặc xóa trực tiếp bên trong container).
+  - **Phân biệt chữ hoa/thường trên Linux/Docker:** Tên thư mục/file (ví dụ `firmware/encoder/include/tx`) phải khớp chính xác chữ hoa/thường như khai báo trong `CMakeLists.txt`.
+  - **Lỗi `could not find build configuration` khi chạy `west espressif monitor`:** Khác với `west build -d` hay `west flash -d`, lệnh `west espressif monitor` **không** hỗ trợ cờ `-d <thư mục build>` (`-d` là cờ bật address decoding). Cần `cd` vào đúng thư mục `build/encoder` hoặc `build/decoder` rồi mới chạy `west espressif monitor -p /dev/ttyACM0 -b 115200`.
   - Luôn nhấn `Ctrl + C` tắt Serial Monitor / `collect_logs.py` **trước** khi rút cáp USB để tránh Linux nhảy sang `/dev/ttyACM1`.
   - Nếu gặp `Permission denied` với `/dev/ttyACM0` trên Linux host: `sudo chmod 666 /dev/ttyACM0` (hoặc `sudo usermod -aG dialout $USER`).
   - Nếu `esptool` kẹt ở `Connecting....`, giữ nút **BOOT**, bấm nhả **RST/EN**, rồi thả **BOOT** trước khi flash lại.
@@ -111,7 +91,7 @@ docker exec -it zephyr-dev-shell bash
 
 ### 1. Đấu nối phần cứng
 
-Theo [app.overlay](file:///C:/Users/ADMIN/Documents/Decoder_and_Encoder/firmware/encoder/app.overlay):
+Theo [app.overlay](firmware/encoder/app.overlay):
 
 #### Cảm biến SHT30 qua I²C (`i2c0`, 100 kHz, địa chỉ `0x44`)
 
@@ -144,52 +124,52 @@ Theo [app.overlay](file:///C:/Users/ADMIN/Documents/Decoder_and_Encoder/firmware
 
 ---
 
-### 3. Build, Flash & Thu log 2 chiều
+### 3. Build, Flash & Thu log 2 chiều trong Container
 
-#### Build cục bộ (Zephyr PowerShell)
+#### Build & Flash bằng container `zephyr-dev-shell`
 
-```powershell
-Set-Location C:\Users\ADMIN\Documents\Decoder_and_Encoder
-west build -p auto -b esp32s3_devkitc/esp32s3/procpu -s firmware/encoder -d build/encoder
+*(Lưu ý: `docker-compose.yml` không tách service `encoder-flash` riêng, nên toàn bộ build/flash/monitor Khối 1 thực hiện trực tiếp bên trong `zephyr-dev-shell`.)*
+
+```bash
+# Từ terminal máy host, mở shell container (nếu chưa bật):
+docker compose --profile dev up -d dev-shell
+docker exec -it zephyr-dev-shell bash
+
+# Bên trong container (/workspace):
+# 1. Build firmware Encoder (nếu lỗi thiếu build.ninja, đổi -p auto thành -p always):
+west build -p auto -b esp32s3_devkitc/esp32s3/procpu -s /workspace/firmware/encoder -d /workspace/build/encoder
+
+# 2. Kiểm tra cổng USB ESP32-S3 #1 đã nhận trong container:
+ls -l /dev/ttyACM* /dev/ttyUSB*
+
+# 3. Flash xuống ESP32-S3 #1 (thay /dev/ttyACM0 bằng đúng cổng vừa thấy):
+west flash -d /workspace/build/encoder --esp-device /dev/ttyACM0
 ```
 
-#### Build bằng Docker
-
-```powershell
-docker compose run --rm encoder-build
-```
-
-#### Flash vào ESP32-S3 #1
-
-```powershell
-west flash -d build/encoder --esp-device COMx
-```
+*(Hoặc chỉ build nhanh 1 lần từ terminal host: `docker compose run --rm encoder-build`.)*
 
 #### Đọc Serial Monitor & Lưu log theo lô
 
-> **Lưu ý:** Không mở `west espressif monitor` cùng lúc với `collect_logs.py` trên cùng một cổng `COMx` (mỗi cổng chỉ mở được bởi một tiến trình).
+> **Lưu ý:** Không mở `west espressif monitor` cùng lúc với `collect_logs.py` trên cùng một cổng `/dev/ttyACM0` (mỗi cổng chỉ mở được bởi một tiến trình).
 
-- **Cách 1 — Chỉ xem Console bằng Zephyr Monitor:**
+- **Cách 1 — Chỉ xem Console bằng Zephyr Monitor (trong `zephyr-dev-shell`):**
 
-```powershell
-Set-Location C:\Users\ADMIN\Documents\Decoder_and_Encoder\build\encoder
-west espressif monitor -p COMx -b 115200
+```bash
+cd /workspace/build/encoder && west espressif monitor -p /dev/ttyACM0 -b 115200
 ```
 
 - **Cách 2 — Khuyên dùng: Chạy `collect_logs.py` (vừa xem & gõ lệnh, vừa tự tách log theo lô):**
 
-```powershell
-Set-Location C:\Users\ADMIN\Documents\Decoder_and_Encoder
-pip install pyserial
+```bash
+# Từ terminal máy host (dùng container log-collector):
+SERIAL_PORT=/dev/ttyACM0 docker compose --profile logs run --rm log-collector
 
-# Tự dò cổng hoặc chỉ định cụ thể --port COM5
-python firmware/encoder/sourcepy/collect_logs.py --port COMx --baud 115200
+# Hoặc chạy trực tiếp bên trong container zephyr-dev-shell (/workspace):
+python /workspace/firmware/encoder/sourcepy/collect_logs.py --port /dev/ttyACM0 --baud 115200
 
-# Hoặc ghi đè lại từ lo1 thay vì nối tiếp số lô hiện có
-python firmware/encoder/sourcepy/collect_logs.py --port COMx --overwrite
+# Hoặc ghi đè lại từ lo1 thay vì nối tiếp số lô hiện có:
+python /workspace/firmware/encoder/sourcepy/collect_logs.py --port /dev/ttyACM0 --overwrite
 ```
-
-*(Hoặc chạy qua Docker profile `logs`: `SERIAL_PORT=/dev/ttyACM0 docker compose --profile logs run --rm log-collector`.)*
 
 ---
 
@@ -247,162 +227,174 @@ Module dùng **PlatformIO (Arduino Core `espressif32`)**, nhận frame nhị ph�
 | **GPIO17** | `Serial1 TX` | Nối vào UART RX của Khối 3 (hoặc RXD của USB-TTL) |
 | **GND** | `GND` | Nối mass chung |
 
-> Nếu dùng cổng USB native trên ESP32-S3 để xem `Serial`, bổ sung `-DARDUINO_USB_CDC_ON_BOOT=1` vào `build_flags` trong [platformio.ini](file:///C:/Users/ADMIN/Documents/Decoder_and_Encoder/firmware/ESP-Channel/platformio.ini). Mặc định dùng UART0 qua chip USB-UART trên board (`115200` baud).
+> Mặc định đã bật sẵn `-DARDUINO_USB_CDC_ON_BOOT=1` trong [platformio.ini](firmware/ESP-Channel/platformio.ini) để xem `Serial` trực tiếp qua cổng USB-C (`/dev/ttyACM*`).
 
 ---
 
 ### 2. Kiến trúc mã nguồn `firmware/ESP-Channel`
 
-- `platformio.ini`: Environment mặc định `esp32-s3-devkitm-1` và môi trường mở rộng `esp32-s3-devkitc-1` (`framework = arduino`, `115200` baud).
-- `include/channel_protocol.h` & `src/channel_protocol.cpp`: Bộ parser frame trượt đồng bộ `0xAA 0x55` (`HEADER_BYTES = 16`, `MAX_CODEBOOK_BYTES = 514`, `MAX_PAYLOAD_BYTES = 4096`), `standardNormal()` và `applyAwgn()`.
-- `src/main.cpp`: Nhận byte `Serial1` (timeout gói dở 2 giây), xử lý lệnh Serial console, chuyển tiếp gói sau nhiễu và in thống kê BER.
-- `test/channel_core_test.cpp`: Unit test C++ đối chiếu trực tiếp với log trong `result of encoder/`.
-- `test/uart_samples/`: Các gói mẫu `.bin` và `.hex.txt` (`temp`, `humd`, `batch`) dùng test với Hercules + USB-TTL.
+- `platformio.ini`: Environment mặc định `esp32-s3-devkitm-1` và môi trường mở rộng `esp32-s3-devkitc-1` (`framework = arduino`, `115200` baud, bật USB CDC).
+- `src/main.cpp` & `src/factory.h` / `src/factory.cpp`: State machine điều phối `WAIT_START` → `START` (thông kênh liên tục, nhận `Serial1`, cộng nhiễu AWGN và chuyển tiếp sang Khối 3; ấn nút **RST** trên mạch nếu muốn ngắt kênh).
+- `lib/channel_core/`: Parser frame trượt đồng bộ `0xAA 0x55` (`HEADER_BYTES = 16`, `MAX_CODEBOOK_BYTES = 514`, `MAX_PAYLOAD_BYTES = 1024`), mô phỏng BPSK + AWGN (`Box–Muller`) và tính SNR / BER lý thuyết.
+- `lib/control_panel/`: Nhận lệnh Serial Console non-blocking (`START`, `SIGMA=<0..10>`, `SNR=<-10..30>`, `STATS`, `RESET`).
+- `lib/logger/`: In banner, `[RX_UART]`, `[TX_UART]`, `[CHANNEL]`, thống kê `[STATS]`, `[CSV_DATA]` và marker `[LOG_STAGE_START]` / `[LOG_STAGE_END]`.
+- `sourcepy/collect_logs.py`: Thu thập Serial 2 chiều và tự động tách lưu theo lô vào `firmware/ESP-Channel/results/lo<N>/channel.log`.
 
 ---
 
-### 3. Build, Test, Flash & Đọc Serial
+### 3. Build, Flash & Thu log 2 chiều trong Container
 
-#### Chạy bằng Docker (khuyên dùng — đã cài sẵn PlatformIO, Arduino Core và `g++` trong stage `arduino-builder`)
+Module 2 dùng container `arduino-builder` riêng (đã cài sẵn PlatformIO và Arduino Core). Lần đầu chạy, Docker sẽ tự build image `decoder-encoder/arduino-builder:latest`.
 
-```powershell
-Set-Location C:\Users\ADMIN\Documents\Decoder_and_Encoder
+> **Lưu ý:** Chạy các lệnh `docker compose` bên dưới tại **terminal máy host** (không chạy bên trong `zephyr-dev-shell`).
 
-# Build firmware (.pio/build/esp32-s3-devkitm-1/firmware.bin)
-docker compose --profile channel run --rm channel-build
+#### Cách A — Mở shell tương tác trong container (`esp-channel-shell`)
 
-# Chạy unit test C++ đối chiếu log thực tế
-docker compose --profile channel run --rm channel-test
+```bash
+# Từ terminal máy host:
+docker compose --profile channel-dev up -d channel-shell
+docker exec -it esp-channel-shell bash
 
-# Nạp firmware và mở Serial Monitor (Linux/WSL2)
-SERIAL_PORT=/dev/ttyACM0 docker compose --profile channel-flash run --rm channel-upload
-SERIAL_PORT=/dev/ttyACM0 docker compose --profile channel-monitor run --rm channel-monitor
-```
+# Bên trong container (/workspace/firmware/ESP-Channel):
+ls -l /dev/ttyACM* /dev/ttyUSB*
 
-*(Nếu dùng environment `esp32-s3-devkitc-1`, mở shell `docker compose --profile channel-dev run --rm channel-shell` rồi chạy `pio run -e esp32-s3-devkitc-1`.)*
-
-#### Chạy cục bộ (PlatformIO CLI & `g++`)
-
-```powershell
-Set-Location C:\Users\ADMIN\Documents\Decoder_and_Encoder\firmware\ESP-Channel
-
-# Build & Flash
+# Build & Flash (board mặc định esp32-s3-devkitm-1):
 pio run
-pio run --target upload --upload-port COMx
+pio run --target upload --upload-port /dev/ttyACM0
 
-# Mở Serial Monitor (115200, LF)
-pio device monitor --port COMx --baud 115200
+# Hoặc nếu dùng board esp32-s3-devkitc-1:
+pio run -e esp32-s3-devkitc-1 --target upload --upload-port /dev/ttyACM0
 
-# Chạy unit test C++
-g++ -std=c++11 -Wall -Wextra -pedantic -static -Iinclude test/channel_core_test.cpp src/channel_protocol.cpp -o .pio/channel_core_test.exe
-& .pio/channel_core_test.exe
+# Mở Serial Monitor (115200, LF):
+pio device monitor --port /dev/ttyACM0 --baud 115200
+```
+
+#### Cách B — Chạy từng lệnh Docker Compose 1-lần (từ terminal máy host)
+
+```bash
+# Kiểm tra cổng USB của board ESP32-S3 #2 (thay /dev/ttyACM0 bằng /dev/ttyUSB0 nếu cần)
+ls -l /dev/ttyACM* /dev/ttyUSB*
+
+# Build & nạp firmware
+docker compose --profile channel run --rm channel-build
+SERIAL_PORT=/dev/ttyACM0 docker compose --profile channel-flash run --rm channel-upload
+
+# Mở Serial Monitor hoặc dùng collect_logs.py (tự lưu results/lo<N>/channel.log):
+SERIAL_PORT=/dev/ttyACM0 docker compose --profile channel-monitor run --rm channel-monitor
+SERIAL_PORT=/dev/ttyACM0 docker compose --profile channel-logs run --rm channel-log-collector
 ```
 
 ---
 
-### 4. Lệnh điều khiển Serial & Kiểm thử nhanh với Hercules
+### 4. Lệnh điều khiển Serial & Cấu trúc log đầu ra
 
-Trên Serial Monitor của `ESP-Channel`, nhập các lệnh sau (kết thúc bằng Enter / LF):
+Ngay khi nạp xong, kênh ở trạng thái chờ (chưa truyền qua). Gõ lệnh trên Serial Monitor / `collect_logs.py`:
 
 | Lệnh | Ý nghĩa | BER lý thuyết BPSK |
 | :--- | :--- | :--- |
-| `sigma=0` | Tắt nhiễu, truyền nguyên vẹn để kiểm tra kết nối | `0%` |
-| `sigma=0.3` | Nhiễu nhẹ ($\sigma = 0.3$) | $\approx 0.043\%$ |
-| `sigma=0.5` | Giá trị mặc định `DEFAULT_SIGMA = 0.5` | $\approx 2.275\%$ |
-| `sigma=1` | Nhiễu mạnh ($\sigma = 1.0$) | $\approx 15.866\%$ |
-| `stats` | In tổng số frame, tổng số bit, tổng bit lỗi và BER cộng dồn | — |
+| `START` | **Thông kênh**: bắt đầu nhận frame từ Khối 1 (`GPIO16`), cộng nhiễu AWGN và đẩy sang Khối 3 (`GPIO17`) | — |
+| `SIGMA=0` | Tắt nhiễu, truyền nguyên vẹn để kiểm tra kết nối | `0%` |
+| `SIGMA=0.3` | Nhiễu nhẹ ($\sigma = 0.3$, $\text{SNR} \approx 7.45\text{ dB}$) | $\approx 0.043\%$ |
+| `SIGMA=0.5` | Giá trị mặc định `DEFAULT_SIGMA = 0.5` ($\text{SNR} \approx 3.01\text{ dB}$) | $\approx 2.275\%$ |
+| `SIGMA=1` | Nhiễu mạnh ($\sigma = 1.0$, $\text{SNR} \approx -3.01\text{ dB}$) | $\approx 15.866\%$ |
+| `SNR=<dB>` | Cài mức nhiễu theo tỷ số $E_b/N_0$ trong khoảng `[-10, 30]` dB (tự quy đổi ra $\sigma$) | Tự tính |
+| `STATS` | In tổng số frame, tổng số bit, tổng bit lỗi và BER cộng dồn | — |
+| `RESET` | Đặt lại bộ đếm thống kê `STATS` về `0` | — |
 
-*(Khoảng hợp lệ của `sigma` là `0` đến `10`.)*
+*(Để ngắt kênh và quay về trạng thái chờ ban đầu, ấn nút **RST** trên board ESP32-S3 #2.)*
 
 Mỗi lần chuyển tiếp gói, console sẽ in đủ:
 - `[STATE: RECEIVE_UART]` & `[RX_UART]` + chuỗi bit `0`/`1` gốc vừa nhận.
 - `[STATE: TRANSMIT_UART]` & `[TX_UART]` + chuỗi bit `0`/`1` sau khi qua nhiễu AWGN.
-- `[CHANNEL] seq=... mode=... stream=... bits=... model=AWGN sigma=... errors=... BER=...`.
-
-Khi giả lập máy phát bằng **Hercules + USB-TTL** (mở cổng COM của USB-TTL ở `115200, 8N1`): copy nội dung `test/uart_samples/temp.hex.txt` (48 B) hoặc `humd.hex.txt` (76 B) vào ô Send, tick chọn **HEX**, gửi một lần (không kèm CR/LF).
+- `[CHANNEL] seq=... mode=... stream=... bits=... model=AWGN sigma=... snr_db=... errors=... BER=... (theory=...)` và `[CSV_DATA]`.
 
 ---
 
 ## Phần 3 — Tutorial Module 3: Khối Thu RX Decoder (`firmware/decoder`)
 
-### 1. Kiến trúc mã nguồn `firmware/decoder`
+### 1. Đấu nối phần cứng & Kiến trúc mã nguồn `firmware/decoder`
 
-- `src/decoder_fixed_uart.c`: Giải mã chuỗi frame nhúng trong `src/fixed_uart_frames.h` ngay khi khởi động:
-  1. Kiểm tra Header 16 byte (`0xAA 0x55`, `stream`, `sample_count`, `codebook_bytes`, `payload_valid_bits`, `payload_bytes`).
-  2. Giải mã **Hamming(7,4)** hệ thống `[d1 d2 d3 d4 p1 p2 p3]`, tự sửa 1 bit lỗi trên mỗi từ mã 7 bit và đếm `corrected_words`.
-  3. Tái tạo cây **Canonical Huffman** từ `Codebook` và giải mã ra `temp_rx[]` / `humd_rx[]`, kiểm tra bit đệm dư phải bằng `0`.
-  4. In ma trận byte, danh sách mẫu ghép cặp `[PAIRED_SAMPLES]`, thống kê `[BATCH]` hoặc `[STREAM_STATS]` ra UART Console.
-- `sourcepy/embed_uart_log.py`: Trích xuất các cặp dòng `[TX_UART]` + chuỗi bit từ log đầu vào (ví dụ log thu từ Khối 1 hoặc Khối 2) để sinh lại `src/fixed_uart_frames.h`.
-- `sourcepy/organize_run.py`: Đóng gói input log và output terminal decoder thành một thư mục `results/loN/`.
-- `results/`: Chứa sẵn `lo1`–`lo5` và bảng tổng hợp `summary.csv`.
+Theo [app.overlay](firmware/decoder/app.overlay), Khối 3 sử dụng `uart1` (`115200 bps`):
 
-> **Lưu ý:** Bản firmware hiện tại đọc dữ liệu từ `src/fixed_uart_frames.h` và xuất kết quả ra UART Console (chưa bật nhận trực tiếp từ chân UART1).
+| Chân ESP32-S3 #3 (`Decoder`) | Chức năng | Kết nối |
+| :---: | :--- | :--- |
+| **GPIO18** | `UART1 RX` | Nối vào `GPIO17 (Serial1 TX)` của Khối 2 (`ESP-Channel`) hoặc `GPIO17 (UART1 TX)` của Khối 1 |
+| **GPIO17** | `UART1 TX` | Dự phòng |
+| **GND** | `GND` | Nối mass chung |
 
----
-
-### 2. Nạp dữ liệu log đầu vào trước khi Build (`embed_uart_log.py`)
-
-Mặc định `fixed_uart_frames.h` đang nhúng dữ liệu từ `results/lo2/input/log1.txt`. Để đổi sang log khác (ví dụ `lo3/input/log2.txt` hoặc file log vừa thu từ `ESP-Channel`):
-
-- **Cục bộ:**
-
-```powershell
-Set-Location C:\Users\ADMIN\Documents\Decoder_and_Encoder
-python firmware/decoder/sourcepy/embed_uart_log.py --input firmware/decoder/results/lo3/input/log2.txt
-```
-
-- **Bằng Docker:**
-
-```powershell
-DECODER_INPUT=/workspace/firmware/decoder/results/lo3/input/log2.txt docker compose --profile decoder-embed run --rm decoder-embed
-```
+Cấu trúc mã nguồn theo từng module (tương tự Khối 1):
+- `src/main.c` & `src/factory.c`: State machine điều phối trạng thái chờ khởi động → `IDLE` (lắng nghe UART1) → `DECODER` (giải mã & xuất log).
+- `include/control_panel/`: Nhận lệnh Serial Console (`START`, `DECODER`, `IDLE`) ở chế độ non-blocking để không mất byte UART1.
+- `include/rx/`: Driver ngắt UART1 (`GPIO18`) + ring buffer bắt đồng bộ frame `0xAA 0x55` (`Header 16B + Codebook + Payload`).
+- `include/hamming74_decoder/`: Tính syndrome $s = r \cdot H^T \pmod 2$, sửa lỗi 1 bit trên từng từ mã 7 bit và tách nibble 4 bit.
+- `include/huffman_decoder/`: Tái tạo bảng Canonical Huffman từ `Codebook` và giải mã ra `temp_rx[]` / `humd_rx[]` đúng `128` mẫu.
+- `include/logger/`: In kết quả Hamming(7,4), bảng mã Canonical Huffman, ma trận 128 mẫu khôi phục, bảng phân bố xác suất, danh sách `[PAIRED_SAMPLES]`, `[CSV_DATA]` và marker `[LOG_STAGE_START]` / `[LOG_STAGE_END]`.
+- `sourcepy/collect_logs.py`: Thu thập Serial 2 chiều và tự động tách lưu thành `results/lo<N>/receive_uart.log` & `decoder.log`.
 
 ---
 
-### 3. Build, Flash & Đọc kết quả Serial
+### 2. Build, Flash & Thu log 2 chiều trong Container
 
-#### Build cục bộ (Zephyr PowerShell)
+#### Cách A — Build, Flash & Chạy trong Container (`zephyr-dev-shell`) *(Khuyên dùng)*
 
-```powershell
-Set-Location C:\Users\ADMIN\Documents\Decoder_and_Encoder
-west build -p auto -b esp32s3_devkitc/esp32s3/procpu -s firmware/decoder -d build/decoder
+1. **Từ terminal máy host**, khởi chạy và vào shell container Zephyr (nếu chưa bật):
+
+```bash
+docker compose --profile dev up -d dev-shell
+docker exec -it zephyr-dev-shell bash
 ```
 
-#### Build bằng Docker
+2. **Bên trong container** (`root@<id>:/workspace#`):
 
-```powershell
+```bash
+# 1. Build firmware Decoder (nếu lỗi thiếu build.ninja, đổi -p auto thành -p always):
+west build -p auto -b esp32s3_devkitc/esp32s3/procpu -s /workspace/firmware/decoder -d /workspace/build/decoder
+
+# 2. Kiểm tra cổng USB ESP32-S3 #3 đã nhận trong container:
+ls -l /dev/ttyACM* /dev/ttyUSB*
+
+# 3. Flash firmware xuống ESP32-S3 #3 (thay /dev/ttyACM0 bằng đúng cổng vừa thấy):
+west flash -d /workspace/build/decoder --esp-device /dev/ttyACM0
+```
+
+3. **Mở Serial & Lưu log theo lô:**
+
+- **Cách 1 — Chỉ xem Console bằng Zephyr Monitor (trong `zephyr-dev-shell`):**
+
+```bash
+cd /workspace/build/decoder && west espressif monitor -p /dev/ttyACM0 -b 115200
+```
+
+- **Cách 2 — Khuyên dùng: Chạy `collect_logs.py` (vừa xem & gõ lệnh, vừa tự tách lưu log):**
+
+```bash
+# Từ terminal máy host:
+SERIAL_PORT=/dev/ttyACM0 docker compose --profile decoder-logs run --rm decoder-log-collector
+
+# Hoặc chạy trực tiếp bên trong container zephyr-dev-shell (/workspace):
+python /workspace/firmware/decoder/sourcepy/collect_logs.py --port /dev/ttyACM0 --baud 115200
+```
+
+#### Cách B — Chạy từng lệnh Docker Compose 1-lần (từ terminal máy host)
+
+```bash
 docker compose --profile decoder run --rm decoder-build
-```
-
-#### Flash & Xem Serial Monitor
-
-- **Cục bộ:**
-
-```powershell
-west flash -d build/decoder --esp-device COMx
-
-Set-Location C:\Users\ADMIN\Documents\Decoder_and_Encoder\build\decoder
-west espressif monitor -p COMx -b 115200
-```
-
-- **Bằng Docker (khi đã gắn USB vào WSL2/Linux):**
-
-```powershell
 SERIAL_PORT=/dev/ttyACM0 docker compose --profile decoder-flash run --rm decoder-flash
 SERIAL_PORT=/dev/ttyACM0 docker compose --profile decoder-monitor run --rm decoder-monitor
 ```
 
-*(Nhấn nút **RST** trên ESP32-S3 sau khi mở Serial Monitor để xem toàn bộ log giải mã in lại từ đầu.)*
-
 ---
 
-### 4. Lưu trữ kết quả lượt chạy (`organize_run.py`)
+### 3. Quy trình thao tác & Cấu trúc log đầu ra
 
-Sau khi lưu log output từ Serial Monitor ra file (ví dụ `my_decoder_out.log`), chạy lệnh sau để tạo thư mục `firmware/decoder/results/lo<N>/` mới:
+Ngay trong terminal `collect_logs.py` (hoặc Zephyr Monitor), thực hiện theo trình tự:
+1. **`START`**: Khởi động hệ thống từ màn hình chờ ban đầu và chuyển sang trạng thái **`IDLE`** (bắt đầu lắng nghe dữ liệu nhị phân trên `UART1 RX = GPIO18`).
+2. Ở Khối 1 (`TRANSMIT_UART`) hoặc Khối 2 (`ESP-Channel`), gửi frame sang Khối 3; màn hình Khối 3 sẽ báo `[RX_UART] Da nhan frame ... -> Go DECODER de giai ma.`.
+3. **`DECODER`**: Thực thi giải mã Hamming(7,4) + Canonical Huffman cho các frame vừa nhận, in đầy đủ bảng mã, ma trận khôi phục 128 mẫu, `[PAIRED_SAMPLES]`, `[BATCH]` và `[CSV_DATA]`, sau đó tự động quay về **`IDLE`** chờ lô tiếp theo *(hoặc gõ **`IDLE`** để xóa buffer chờ)*.
 
-```powershell
-python firmware/decoder/sourcepy/organize_run.py --input path/to/input.log --output path/to/my_decoder_out.log
-```
+Mỗi lô được tự động lưu thành thư mục riêng trong `firmware/decoder/results/lo<N>/` gồm 2 file:
+- `receive_uart.log`: Toàn bộ header và chuỗi bit `0`/`1` của các frame đã nhận qua `UART1`.
+- `decoder.log`: Kết quả giải mã Hamming(7,4), bảng mã Canonical Huffman, 128 mẫu khôi phục, thống kê lô và `[CSV_DATA]`.
 
 ---
 
@@ -412,13 +404,13 @@ python firmware/decoder/sourcepy/organize_run.py --input path/to/input.log --out
 | :--- | :--- | :--- | :--- |
 | `encoder-build` | *(mặc định)* | `docker compose run --rm encoder-build` | Build Zephyr `firmware/encoder` → `build/encoder` |
 | `decoder-build` | `decoder` | `docker compose --profile decoder run --rm decoder-build` | Build Zephyr `firmware/decoder` → `build/decoder` |
-| `decoder-embed` | `decoder-embed` | `DECODER_INPUT=... docker compose --profile decoder-embed run --rm decoder-embed` | Sinh `src/fixed_uart_frames.h` từ file log `TX_UART` |
 | `decoder-flash` | `decoder-flash` | `SERIAL_PORT=/dev/ttyACM0 docker compose --profile decoder-flash run --rm decoder-flash` | Flash `build/decoder` xuống ESP32-S3 |
 | `decoder-monitor` | `decoder-monitor` | `SERIAL_PORT=/dev/ttyACM0 docker compose --profile decoder-monitor run --rm decoder-monitor` | Mở Zephyr monitor cho decoder |
+| `decoder-log-collector` | `decoder-logs` | `SERIAL_PORT=/dev/ttyACM0 docker compose --profile decoder-logs run --rm decoder-log-collector` | Chạy `collect_logs.py` thu log Khối 3 |
 | `dev-shell` | `dev` | `docker compose --profile dev run --rm dev-shell` | Shell Zephyr tương tác tại `/workspace` |
 | `log-collector` | `logs` | `SERIAL_PORT=/dev/ttyACM0 docker compose --profile logs run --rm log-collector` | Chạy `collect_logs.py` thu log Khối 1 |
 | `channel-build` | `channel` | `docker compose --profile channel run --rm channel-build` | Build PlatformIO Arduino Core `firmware/ESP-Channel` |
-| `channel-test` | `channel` | `docker compose --profile channel run --rm channel-test` | Chạy unit test C++ `channel_core_test.cpp` |
 | `channel-upload` | `channel-flash` | `SERIAL_PORT=/dev/ttyACM0 docker compose --profile channel-flash run --rm channel-upload` | Flash `ESP-Channel` bằng PlatformIO |
 | `channel-monitor` | `channel-monitor` | `SERIAL_PORT=/dev/ttyACM0 docker compose --profile channel-monitor run --rm channel-monitor` | Mở PlatformIO Serial Monitor cho `ESP-Channel` |
+| `channel-log-collector` | `channel-logs` | `SERIAL_PORT=/dev/ttyACM0 docker compose --profile channel-logs run --rm channel-log-collector` | Chạy `collect_logs.py` thu log Khối 2 |
 | `channel-shell` | `channel-dev` | `docker compose --profile channel-dev run --rm channel-shell` | Shell PlatformIO/Arduino tại `/workspace/firmware/ESP-Channel` |

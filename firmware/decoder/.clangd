@@ -1,15 +1,19 @@
 CompileFlags:
-  CompilationDatabase: ../../build/decoder
-  Compiler: C:/zephyr-sdk-1.0.1/gnu/xtensa-espressif_esp32s3_zephyr-elf/bin/xtensa-espressif_esp32s3_zephyr-elf-gcc.exe
+  CompilationDatabase: ../../build
+  Compiler: /usr/bin/gcc
   Add:
+    - -D__ZEPHYR__=1
     - -D__XTENSA__=1
     - -D__xtensa__=1
     - -D__XTENSA_EL__=1
     - -D__XTENSA_WINDOWED_ABI__=1
-    - --sysroot=C:/zephyr-sdk-1.0.1/gnu/xtensa-espressif_esp32s3_zephyr-elf/xtensa-espressif_esp32s3_zephyr-elf
-    - -isystem
-    - C:/zephyr-sdk-1.0.1/gnu/xtensa-espressif_esp32s3_zephyr-elf/xtensa-espressif_esp32s3_zephyr-elf/include
-    - -IC:/Users/ADMIN/Documents/Decoder_and_Encoder/firmware/decoder/src
+    - -Ifirmware/decoder/src
+    - -Ifirmware/decoder/include
+    - -Ifirmware/decoder/include/control_panel
+    - -Ifirmware/decoder/include/rx
+    - -Ifirmware/decoder/include/hamming74_decoder
+    - -Ifirmware/decoder/include/huffman_decoder
+    - -Ifirmware/decoder/include/logger
   Remove:
     - -mlongcalls
     - -fstrict-volatile-bitfields

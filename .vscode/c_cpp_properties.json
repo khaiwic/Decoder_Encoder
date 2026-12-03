@@ -1,22 +1,35 @@
 {
   "configurations": [
     {
-      "name": "Zephyr ESP32-S3",
-      "compilerPath": "C:/zephyr-sdk-1.0.1/gnu/xtensa-espressif_esp32s3_zephyr-elf/bin/xtensa-espressif_esp32s3_zephyr-elf-gcc.exe",
+      "name": "Zephyr & Arduino ESP32-S3 (Linux/Docker)",
+      "compilerPath": "/usr/bin/gcc",
+      "intelliSenseMode": "linux-gcc-x64",
       "cStandard": "c17",
       "cppStandard": "c++17",
       "includePath": [
+        "${workspaceFolder}/firmware/decoder/src",
+        "${workspaceFolder}/firmware/decoder/include/**",
         "${workspaceFolder}/firmware/encoder/src",
         "${workspaceFolder}/firmware/encoder/include/**",
-        "C:/zephyrproject/zephyr/include",
+        "${workspaceFolder}/firmware/ESP-Channel/src",
+        "${workspaceFolder}/firmware/ESP-Channel/lib/**",
+        "${workspaceFolder}/build/.intellisense/opt/zephyrproject/zephyr/include",
+        "${workspaceFolder}/build/.intellisense/opt/zephyrproject/zephyr/arch/xtensa/include",
+        "${workspaceFolder}/build/decoder/zephyr/include/generated",
+        "${workspaceFolder}/build/decoder/zephyr/include/generated/zephyr",
         "${workspaceFolder}/build/encoder/zephyr/include/generated",
-        "${workspaceFolder}/build/encoder/zephyr/include/generated/zephyr"
+        "${workspaceFolder}/build/encoder/zephyr/include/generated/zephyr",
+        "${workspaceFolder}/build/.intellisense/opt/platformio/packages/framework-arduinoespressif32/cores/esp32",
+        "${workspaceFolder}/build/.intellisense/opt/platformio/packages/framework-arduinoespressif32/variants/esp32s3"
       ],
       "defines": [
-        "__ZEPHYR__",
-        "__XTENSA__"
+        "__ZEPHYR__=1",
+        "__XTENSA__=1",
+        "__xtensa__=1",
+        "__XTENSA_EL__=1",
+        "__XTENSA_WINDOWED_ABI__=1"
       ],
-      "compileCommands": "${workspaceFolder}/build/encoder/compile_commands.json"
+      "compileCommands": "${workspaceFolder}/build/compile_commands_host.json"
     }
   ],
   "version": 4

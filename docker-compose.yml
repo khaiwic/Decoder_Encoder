@@ -39,13 +39,27 @@ services:
       -s /workspace/firmware/decoder
       -d /workspace/build/decoder
 
-  decoder-embed:
-    <<: *zephyr-base
-    profiles: ["decoder-embed"]
-    container_name: zephyr-decoder-embed
-    command: >
-      python /workspace/firmware/decoder/sourcepy/embed_uart_log.py
-      --input ${DECODER_INPUT:-/workspace/firmware/decoder/results/lo3/input/log2.txt}
+  decoder-log-collector:
+    profiles: ["decoder-logs"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: log-collector
+    image: decoder-encoder/log-collector:latest
+    container_name: rx-decoder-log-collector
+    stdin_open: true
+    tty: true
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    devices:
+      - "${SERIAL_PORT:-/dev/ttyACM0}:${SERIAL_PORT:-/dev/ttyACM0}"
+    entrypoint: ["python", "firmware/decoder/sourcepy/collect_logs.py"]
+    command:
+      - "--port"
+      - "${SERIAL_PORT:-/dev/ttyACM0}"
+      - "--baud"
+      - "${SERIAL_BAUD:-115200}"
 
   decoder-flash:
     <<: *zephyr-base
@@ -62,13 +76,13 @@ services:
     <<: *zephyr-base
     profiles: ["decoder-monitor"]
     container_name: zephyr-decoder-monitor
+    working_dir: /workspace/build/decoder
     stdin_open: true
     tty: true
     devices:
       - "${SERIAL_PORT:-/dev/ttyACM0}:${SERIAL_PORT:-/dev/ttyACM0}"
     command: >
       west espressif monitor
-      -d /workspace/build/decoder
       -p ${SERIAL_PORT:-/dev/ttyACM0}
       -b ${SERIAL_BAUD:-115200}
 
@@ -112,13 +126,6 @@ services:
     container_name: esp-channel-build
     command: pio run
 
-  channel-test:
-    <<: *arduino-base
-    profiles: ["channel"]
-    container_name: esp-channel-test
-    command: >
-      sh -c "g++ -std=c++11 -Wall -Wextra -pedantic -Iinclude test/channel_core_test.cpp src/channel_protocol.cpp -o /tmp/channel_core_test && /tmp/channel_core_test"
-
   channel-upload:
     <<: *arduino-base
     profiles: ["channel-flash"]
@@ -148,6 +155,28 @@ services:
       - .:/workspace
       - /dev:/dev
     command: bash
+
+  channel-log-collector:
+    profiles: ["channel-logs"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: log-collector
+    image: decoder-encoder/log-collector:latest
+    container_name: esp-channel-log-collector
+    stdin_open: true
+    tty: true
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    devices:
+      - "${SERIAL_PORT:-/dev/ttyACM0}:${SERIAL_PORT:-/dev/ttyACM0}"
+    entrypoint: ["python", "firmware/ESP-Channel/sourcepy/collect_logs.py"]
+    command:
+      - "--port"
+      - "${SERIAL_PORT:-/dev/ttyACM0}"
+      - "--baud"
+      - "${SERIAL_BAUD:-115200}"
 
 volumes:
   zephyr-ccache:
